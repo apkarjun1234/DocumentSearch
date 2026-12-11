@@ -52,6 +52,7 @@ export function App() {
   }
   const compact = desktop && collapsed
   const navigation = <Box component="nav" className="workspace-nav" aria-label="Main navigation" sx={{ height: '100%', p: 1.25, overflow: 'hidden' }}>
+    <Box className="sidebar-waves" aria-hidden="true" />
     <Stack direction="row" alignItems="center" justifyContent="flex-start" sx={{ mb: 2.5, pl: 0.5 }}>
       <Tooltip title={desktop ? (collapsed ? 'Expand navigation' : 'Collapse navigation') : 'Close navigation'}>
         <ButtonBase aria-label={desktop ? (collapsed ? 'Expand navigation' : 'Collapse navigation') : 'Close navigation'}

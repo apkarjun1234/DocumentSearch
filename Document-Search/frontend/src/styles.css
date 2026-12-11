@@ -20,39 +20,40 @@
   --breakpoint-xl: 96rem;
 }
 
-/* MUI styles are unlayered, so shared surface styles are unlayered too. */
-  .workspace-backdrop {
-    background: radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--dv-brand) 5%, transparent), transparent 38%), var(--dv-canvas);
-  }
-  .MuiPaper-root.workspace-card {
-    box-shadow: 0 8px 28px -20px color-mix(in srgb, var(--dv-brand) 32%, transparent);
-    transition: box-shadow 180ms ease, border-color 180ms ease;
-  }
-  .MuiPaper-root.workspace-card:hover {
-    box-shadow: 0 14px 34px -22px color-mix(in srgb, var(--dv-brand) 40%, transparent);
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .MuiPaper-root.workspace-card { transition: none; }
-  }
-
 /* Shared presentation for the workspace; colors are supplied by the MUI theme. */
 .workspace-backdrop {
-  background: radial-gradient(ellipse at 92% 0%, color-mix(in srgb, var(--dv-brand) 8%, transparent), transparent 32%),
-    radial-gradient(ellipse at 5% 75%, color-mix(in srgb, var(--dv-accent) 4%, transparent), transparent 35%), var(--dv-canvas);
+  background: var(--dv-canvas);
 }
 .workspace-sidebar {
-  background: linear-gradient(180deg, var(--dv-paper), color-mix(in srgb, var(--dv-surface) 70%, var(--dv-paper))) !important;
-  border-color: color-mix(in srgb, var(--dv-border) 65%, transparent) !important;
+  background: var(--dv-sidebar) !important;
+  border-color: var(--dv-sidebar) !important;
 }
-.workspace-nav .MuiListItemButton-root { position: relative; }
-.workspace-nav .MuiListItemButton-root.Mui-selected::before {
-  content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px;
-  border-radius: 3px; background: var(--dv-brand);
+.workspace-nav {
+  position: relative; isolation: isolate; color: #fff; min-height: 100vh;
+  background: linear-gradient(165deg, #002a1f 15%, #003b2a 100%);
 }
+.sidebar-waves {
+  position: absolute; z-index: -1; inset: 0; pointer-events: none;
+  background: rgba(7, 89, 58, .4);
+  clip-path: ellipse(110% 27% at 100% 100%);
+}
+.sidebar-waves::before, .sidebar-waves::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+}
+.sidebar-waves::before { background: rgba(10, 111, 72, .35); clip-path: ellipse(85% 21% at 95% 100%); }
+.sidebar-waves::after { background: rgba(0, 46, 33, .55); clip-path: ellipse(75% 14% at 100% 100%); }
+@supports (clip-path: shape(from 0% 100%, line to 0% 40%, arc by 50% 10% of 50% cw, arc by 50% 10% of 50%, line to 100% 100%, close)) {
+  .sidebar-waves { clip-path: shape(from 0% 100%, line to 0% 70%, arc by 50% 10% of 50% cw, arc by 50% 10% of 50%, line to 100% 100%, close); }
+  .sidebar-waves::before { clip-path: shape(from 0% 100%, line to 0% 78%, arc by 50% 10% of 80% cw, arc by 50% 10% of 80%, line to 100% 100%, close); }
+  .sidebar-waves::after { clip-path: shape(from 0% 100%, line to 0% 86%, arc by 70% 8% of 100% cw, arc by 30% 8% of 100%, line to 100% 100%, close); }
+}
+.workspace-nav .MuiListItemButton-root.Mui-selected,
+.workspace-nav .MuiListItemButton-root.Mui-selected:hover { background: var(--dv-sidebar-active); color: #fff; box-shadow: none; }
+.workspace-nav .MuiListItemButton-root:hover { background: rgba(255,255,255,.09); }
 .brand-mark {
   @apply grid shrink-0 place-items-center rounded-xl font-display text-lg font-bold;
   width: 42px; height: 42px; color: var(--dv-paper);
-  background: linear-gradient(145deg, var(--dv-brand), color-mix(in srgb, var(--dv-brand) 65%, var(--dv-paper)));
+  background: linear-gradient(145deg, var(--dv-brand-bright), var(--dv-brand));
   box-shadow: 0 6px 14px color-mix(in srgb, var(--dv-brand) 22%, transparent);
 }
 .workspace-mobile-header.MuiAppBar-root {
@@ -69,7 +70,7 @@
   border-color: color-mix(in srgb, var(--dv-border) 60%, transparent);
   box-shadow: 0 10px 32px -22px color-mix(in srgb, var(--dv-brand) 32%, transparent);
 }
-.metric-card.MuiPaper-root { position: relative; overflow: hidden; min-height: 140px; }
+.metric-card.MuiPaper-root { position: relative; overflow: hidden; }
 .metric-card.MuiPaper-root::after {
   content: ''; position: absolute; right: -34px; bottom: -58px; width: 130px; height: 130px;
   border-radius: 50%; background: color-mix(in srgb, var(--dv-brand) 4%, transparent); pointer-events: none;
@@ -90,13 +91,24 @@
 .page-actions .MuiIconButton-root.Mui-disabled, .search-form .MuiIconButton-root.Mui-disabled {
   color: color-mix(in srgb, var(--dv-muted) 45%, transparent); background: var(--dv-surface);
 }
-.search-form.MuiPaper-root { border-top: 3px solid var(--dv-brand); }
-.search-excerpt { border-left: 3px solid color-mix(in srgb, var(--dv-brand) 20%, transparent); }
 .history-heading { padding-block: 4px 8px; border-bottom: 1px solid color-mix(in srgb, var(--dv-border) 50%, transparent); }
-.format-badge { border: 1px solid color-mix(in srgb, var(--dv-brand) 12%, transparent); }
+.format-badge {
+  position: relative; flex: 0 0 42px; width: 42px; height: 48px;
+  overflow: hidden; border-radius: 7px 12px 5px 5px;
+  background: var(--format-background); color: var(--format-color);
+}
+.format-badge::before {
+  content: ''; position: absolute; top: 0; right: 0; width: 11px; height: 11px;
+  background: color-mix(in srgb, var(--format-color) 16%, white);
+  clip-path: polygon(0 0, 100% 100%, 0 100%);
+}
+.format-badge-symbol { display: grid; place-items: center; height: 32px; font-size: 16px; font-weight: 800; line-height: 1; }
+.format-badge-label {
+  display: grid; place-items: center; height: 16px; padding-inline: 1px;
+  background: var(--format-color); color: #fff; font-size: 8px; font-weight: 800; line-height: 1;
+}
 @media (max-width: 599.95px) {
   .page-heading { padding-top: 2px; }
-  .metric-card.MuiPaper-root { min-height: 0; }
 }
 
 /* Shared document reader surfaces for the dialog and search preview. */
@@ -114,9 +126,40 @@
 
 /* Keep navigation and dashboard content compact and evenly spaced. */
 .workspace-nav-list .MuiListItemButton-root { padding-block: 8px; }
-.dashboard-recent-list .MuiListItem-root { min-height: 0; padding-block: 5px; }
+.dashboard-recent-list .MuiListItem-root { padding-block: 5px; }
 .dashboard-recent-list .MuiListItemText-root { margin-block: 2px; }
 .dashboard-recent-list .MuiListItemText-primary { font-weight: 600; line-height: 1.35; }
 .dashboard-recent-list .MuiListItemText-secondary { line-height: 1.35; }
-.metric-card.MuiPaper-root { min-height: 132px; }
-.metric-icon { width: 36px; height: 36px; margin-bottom: 8px; }
+
+/* Page-specific layout and stable surfaces. */
+.dashboard-page, .documents-page, .search-workspace { min-width: 0; }
+.dashboard-page .metric-card { min-height: 180px; padding: 22px; }
+.dashboard-page .metric-icon { width: 46px; height: 46px; margin-bottom: 12px; }
+.dashboard-page .metric-card .MuiTypography-h4 { font-size: 2rem; }
+.dashboard-sections > .MuiPaper-root { padding: 22px; }
+.dashboard-recent-list .MuiListItem-root { min-height: 60px; border-bottom: 1px solid var(--dv-border); }
+.dashboard-recent-list .MuiListItem-root:last-child { border-bottom: 0; }
+.documents-page .page-actions { flex-direction: row-reverse; }
+.documents-filters.MuiPaper-root { background: transparent; border: 0; box-shadow: none; padding-inline: 0; }
+.documents-page .MuiTableCell-head { background: var(--dv-surface); color: var(--dv-text); font-size: .8125rem; }
+.documents-page .MuiTableBody-root .MuiTableRow-root { height: 76px; }
+.documents-page .MuiChip-colorSuccess { border-radius: 999px; }
+.search-workspace .MuiTabs-indicator { display: block; background: var(--dv-accent); }
+.search-result .MuiTypography-h6 { overflow-wrap: anywhere; }
+.recent-searches .MuiChip-root { border-radius: 999px; height: 32px; max-width: 100%; }
+.history-row.MuiPaper-root { display: flex; align-items: center; gap: 14px; min-height: 72px; }
+.history-row-icon { display: grid; place-items: center; flex: 0 0 44px; height: 44px; border-radius: 10px; background: var(--dv-success-surface); color: var(--dv-brand); }
+.history-row-content { min-width: 0; flex: 1; }
+.history-row-content .MuiTypography-body2 { overflow-wrap: anywhere; }
+.history-row-actions { flex-shrink: 0; }
+.history-row-actions .MuiIconButton-colorPrimary { background: var(--dv-success-surface); }
+.history-row-actions .MuiIconButton-colorError { background: var(--dv-error-surface); }
+.MuiSelect-select { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 599.95px) {
+  .dashboard-page .metric-card { min-height: 0; }
+  .documents-page .page-actions { flex-direction: row; }
+  .documents-page .page-actions .MuiButton-root { flex: 1 1 auto; }
+  .history-row.MuiPaper-root { gap: 8px; }
+  .history-row-icon { flex-basis: 36px; height: 36px; }
+  .history-row-actions { gap: 0; }
+}

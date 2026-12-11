@@ -93,11 +93,11 @@ export function SearchHistory({ onRun, controlsTarget, refreshKey }: { onRun: (q
   }
   return <>
     <Stack spacing={2}>
-      <Stack className="history-heading" direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'center' }} spacing={2}>
-        <Box><Typography component="h2" variant="h6">Search history</Typography><Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>Review and rerun your previous searches.</Typography></Box>
+      <Stack className="history-heading" direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
+        <Typography component="h2" variant="h6">Search history</Typography>
         <Tooltip title="Clear history"><span><IconButton aria-label="Clear history" color="error" disabled={busy || (data?.total === 0 && !appliedFilters.query && !appliedFilters.mode && !appliedFilters.start_date && !appliedFilters.end_date)} onClick={() => setRemove('all')}><DocumentActionIcon name="clear" /></IconButton></span></Tooltip>
       </Stack>
-      {controlsTarget && createPortal(<Paper className="workspace-card" component="form" variant="outlined" onSubmit={flushFilters} sx={{ p: { xs: 1.5, sm: 2 } }}>
+      {controlsTarget && createPortal(<Paper className="workspace-card history-filters" component="form" variant="outlined" onSubmit={flushFilters} sx={{ p: { xs: 1.5, sm: 2 } }}>
         <Typography variant="subtitle1" sx={{ mb: 2 }}>Filter search history</Typography>
         <Box sx={{ display: 'grid', gap: 1.5, alignItems: 'end', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
           <LabeledInput fullWidth label="Filter queries" placeholder="Search previous queries" value={filters.query}
@@ -114,11 +114,12 @@ export function SearchHistory({ onRun, controlsTarget, refreshKey }: { onRun: (q
       {loading && data && <LinearProgress aria-label="Updating search history" />}
       {error && <Box><Tooltip title="Retry loading history"><IconButton aria-label="Retry loading history" onClick={reload}><DocumentActionIcon name="retry" /></IconButton></Tooltip></Box>}
       {!error && data?.total === 0 && <Paper className="workspace-card" variant="outlined" sx={{ p: { xs: 2, sm: 3 }, textAlign: 'center' }}><Typography variant="h6">No search history found</Typography><Typography color="text.secondary">Search your documents or adjust the filters.</Typography></Paper>}
-      {!error && data?.items.map(item => <Paper key={item.id} className="workspace-card" variant="outlined" sx={{ p: { xs: 1.5, sm: 2 } }}><Stack spacing={1.5}>
-        <Stack direction="row" flexWrap="wrap" useFlexGap spacing={1} alignItems="center"><Typography variant="h6" sx={{ overflowWrap: 'anywhere' }}>{item.query}</Typography></Stack>
-        <Typography variant="body2" color="text.secondary">{item.result_count} results · {Math.round(item.took_ms)} ms · <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString()}</time></Typography>
-        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap><Tooltip title="Run search"><IconButton aria-label="Run search" color="primary" onClick={() => onRun(item.query, item.mode)}><DocumentActionIcon name="run" /></IconButton></Tooltip><Tooltip title="Delete"><IconButton aria-label="Delete search" color="error" onClick={() => setRemove(item)}><DocumentActionIcon name="delete" /></IconButton></Tooltip></Stack>
-      </Stack></Paper>)}
+      {!error && data?.items.map(item => <Paper key={item.id} className="workspace-card history-row" variant="outlined" sx={{ p: { xs: 1.5, sm: 2 } }}>
+        <Box className="history-row-icon" aria-hidden="true"><DocumentActionIcon name="search" /></Box>
+        <Box className="history-row-content"><Typography variant="h6" title={item.query} noWrap>{item.query}</Typography>
+          <Typography variant="body2" color="text.secondary">{item.result_count} results · {Math.round(item.took_ms)} ms · <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString()}</time></Typography></Box>
+        <Stack className="history-row-actions" direction="row" spacing={1}><Tooltip title="Run search"><IconButton aria-label="Run search" color="primary" onClick={() => onRun(item.query, item.mode)}><DocumentActionIcon name="run" /></IconButton></Tooltip><Tooltip title="Delete"><IconButton aria-label="Delete search" color="error" onClick={() => setRemove(item)}><DocumentActionIcon name="delete" /></IconButton></Tooltip></Stack>
+      </Paper>)}
       {!error && data && data.total > data.page_size && <Box sx={{ display: 'flex', justifyContent: 'center' }}><Pagination count={Math.ceil(data.total / data.page_size)} page={page} onChange={(_, value) => setPage(value)} /></Box>}
     </Stack>
     <Dialog open={remove !== null} onClose={() => { if (!busy) setRemove(null) }}><DialogTitle>{remove === 'all' ? 'Clear search history?' : 'Delete this search?'}</DialogTitle><DialogContent><Typography>{remove === 'all' ? 'All saved searches will be removed.' : 'This search will be removed from history.'}</Typography></DialogContent><DialogActions><Button disabled={busy} onClick={() => setRemove(null)}>Cancel</Button><Button disabled={busy} color="error" onClick={() => void confirmDelete()}>{remove === 'all' ? 'Clear history' : 'Delete'}</Button></DialogActions></Dialog>

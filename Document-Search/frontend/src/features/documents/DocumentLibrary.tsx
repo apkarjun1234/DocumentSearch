@@ -30,7 +30,7 @@ const stageLabels = {
   indexing: 'Writing to OpenSearch',
 } as const
 
-const columnWidths = [272, 96, 210, 168]
+const columnWidths = [272, 96, 180, 100, 168]
 const tableMinWidth = columnWidths.reduce((total, width) => total + width, 0)
 const pageSize = 20
 type DocumentPage = { items: DocumentInfo[]; total: number; offset: number; has_more: boolean }
@@ -282,7 +282,7 @@ export function DocumentLibrary() {
   )
 
   return (
-    <Container maxWidth="lg" sx={{ py: { xs: 2, md: 3 }, px: { xs: 2, md: 3 } }}>
+    <Container className="documents-page" maxWidth={false} sx={{ p: 2 }}>
       <Stack spacing={2}>
         <Stack className="page-heading" direction={{ xs: 'column', sm: 'row' }} useFlexGap flexWrap="wrap" gap={2}
           justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'flex-start' }}>
@@ -292,8 +292,7 @@ export function DocumentLibrary() {
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>Supported formats: {SUPPORTED_FORMAT_LABEL}</Typography>
           </Box>
           <Stack className="page-actions" direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
-            <Tooltip title="Upload documents"><span><IconButton aria-label="Upload documents" color="primary"
-              disabled={busy} onClick={() => uploadInput.current?.click()}><DocumentActionIcon name="upload" /></IconButton></span></Tooltip>
+            <Button variant="contained" startIcon={<DocumentActionIcon name="upload" />} disabled={busy} onClick={() => uploadInput.current?.click()}>Upload documents</Button>
             <input
               ref={uploadInput} type="file" hidden multiple accept={ACCEPTED_FILE_TYPES}
               onChange={event => {
@@ -302,8 +301,7 @@ export function DocumentLibrary() {
                 if (files.length) importFiles(files, 'files')
               }}
             />
-            <Tooltip title="Import directory"><span><IconButton aria-label="Import directory" color="primary"
-              disabled={busy} onClick={selectFolder}><DocumentActionIcon name="folder" /></IconButton></span></Tooltip>
+            <Button variant="outlined" startIcon={<DocumentActionIcon name="folder" />} disabled={busy} onClick={selectFolder}>Import folder</Button>
             <input
               ref={folderInput} type="file" hidden webkitdirectory="" multiple
               onChange={event => {
@@ -315,7 +313,7 @@ export function DocumentLibrary() {
           </Stack>
         </Stack>
 
-        <Paper className="workspace-card" component="form" variant="outlined" onSubmit={flushFilters}
+        <Paper className="workspace-card documents-filters" component="form" variant="outlined" onSubmit={flushFilters}
           aria-label="Filter documents" sx={{ p: { xs: 1.5, sm: 2 } }}>
           <Box sx={{ display: 'grid', gap: 1.5, alignItems: 'end', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
             <LabeledInput fullWidth label="Search documents" placeholder="Filter by name or path" value={filters.search}
@@ -323,10 +321,11 @@ export function DocumentLibrary() {
             <LabeledInput fullWidth select label="Status" value={filters.status}
               SelectProps={{
                 multiple: true,
+                displayEmpty: true,
                 onClose: applySelectedFilters,
                 renderValue: (selected: unknown) => {
                   const values = selected as string[]
-                  return values.length ? values.map(value => statusLabels[value as keyof typeof statusLabels]).join(', ') : 'Any status'
+                  return values.length ? values.map(value => statusLabels[value as keyof typeof statusLabels]).join(', ') : 'All'
                 },
               }}
               onChange={event => {
@@ -338,10 +337,11 @@ export function DocumentLibrary() {
             <LabeledInput fullWidth select label="Format" value={filters.formats}
               SelectProps={{
                 multiple: true,
+                displayEmpty: true,
                 onClose: applySelectedFilters,
                 renderValue: (selected: unknown) => {
                   const values = selected as string[]
-                  return values.length ? values.map(value => value.toUpperCase()).join(', ') : 'Any format'
+                  return values.length ? values.map(value => value.toUpperCase()).join(', ') : 'All'
                 },
               }}
               onChange={event => {
@@ -392,6 +392,7 @@ export function DocumentLibrary() {
                   <TableCell>Document</TableCell>
                   <TableCell>Size</TableCell>
                   <TableCell>Status</TableCell>
+                  <TableCell>Format</TableCell>
                   <TableCell align="right">Actions</TableCell>
                 </TableRow>
               </TableHead>
@@ -416,6 +417,7 @@ export function DocumentLibrary() {
                         color={document.status === 'ready' ? 'success' : document.status === 'failed' ? 'error' : 'default'} />
                       {document.error && <Typography variant="body2" color="error" title={document.error} sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{document.error}</Typography>}
                     </TableCell>
+                    <TableCell><Chip size="small" variant="outlined" label={document.format.toUpperCase()} /></TableCell>
                     <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                       <Stack direction="row" spacing={0.5} justifyContent="flex-end">
                         {document.status === 'failed' ? (

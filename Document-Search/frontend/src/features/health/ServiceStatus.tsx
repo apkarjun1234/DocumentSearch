@@ -56,7 +56,7 @@ export function ServiceStatus() {
           : !searchStatus ? 'Search is temporarily unavailable. Please try again.'
             : history === null ? 'Search history is temporarily unavailable. Please try again.'
               : 'Everything is ready.'
-  return <Container component="main" maxWidth="lg" sx={{ py: { xs: 2, md: 3 }, px: { xs: 2, md: 3 } }}>
+  return <Container className="dashboard-page" component="main" maxWidth={false} sx={{ p: 2}}>
     <Stack spacing={2}>
       <Stack className="page-heading" direction="row" justifyContent="space-between" alignItems="center" spacing={2}>
         <Box><Typography component="h1" variant="h4">Dashboard</Typography><Typography color="text.secondary" sx={{ mt: 0.5 }}>Overview of your documents and searches.</Typography></Box>
@@ -68,7 +68,7 @@ export function ServiceStatus() {
         <Paper className="workspace-card metric-card metric-card-accent" variant="outlined" sx={{ p: 2 }}><Box className="metric-icon" aria-hidden="true"><DocumentActionIcon name="search" /></Box><Typography variant="body2" color="text.secondary">Search</Typography><Typography variant="h4" color={searchStatus ? 'primary' : 'text.primary'} sx={{ my: 1 }}>{searchLabel}</Typography><Typography variant="body2" color="text.secondary">Find documents</Typography></Paper>
         <Paper className="workspace-card metric-card" variant="outlined" sx={{ p: 2 }}><Box className="metric-icon" aria-hidden="true"><DocumentActionIcon name="retry" /></Box><Typography variant="body2" color="text.secondary">Search history</Typography><Typography variant="h4" sx={{ my: 1 }}>{history?.total ?? '—'}</Typography><Typography variant="body2" color="text.secondary">Saved searches</Typography></Paper>
       </Box>
-      <Box className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
+      <Box className="dashboard-sections grid grid-cols-1 items-start gap-3 md:grid-cols-2">
         <Paper className="workspace-card" variant="outlined" sx={{ p: 2 }}><Stack direction="row" justifyContent="space-between" alignItems="center"><Typography component="h2" variant="h6">Workspace status</Typography>{result !== null && <Chip size="small" color={workspaceReady ? 'success' : 'default'} label={workspaceReady ? 'Ready' : 'Attention'} />}</Stack>
           <Typography color="text.secondary" role="status" sx={{ mt: 2 }}>{workspaceMessage}</Typography>
         </Paper>

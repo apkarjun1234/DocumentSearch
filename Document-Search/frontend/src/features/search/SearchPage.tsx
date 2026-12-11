@@ -1,5 +1,5 @@
 import { apiFetch } from '../../services/apiFetch'
-import { Box, Chip, CircularProgress, Container, IconButton, MenuItem, Paper, Stack, Tooltip, Typography } from '@mui/material'
+import { Box, Button, Chip, CircularProgress, Container, IconButton, MenuItem, Paper, Stack, Tooltip, Typography } from '@mui/material'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, DOCUMENT_FORMAT_OPTIONS, request, type DocumentInfo } from '../documents/api'
 import { useSnackbar } from '../../components/snackbar/useSnackbar'
@@ -218,23 +218,22 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete }: {
 
   const filtersActive = selectedDocuments.length > 0 || selectedFormats.length > 0
 
-  return <Container component="section" maxWidth={false} disableGutters>
+  return <Container className="search-page" component="section" maxWidth={false} disableGutters>
     <Stack spacing={2}>
       <Box className="page-heading"><Typography component="h1" variant="h4">Search documents</Typography>
         <Typography color="text.secondary" sx={{ mt: 0.5 }}>Find relevant passages across your document library.</Typography></Box>
       <Paper className="workspace-card search-form" component="form" variant="outlined" onSubmit={submit} sx={{ p: { xs: 1.5, sm: 2 } }}>
-        <Typography variant="subtitle1" sx={{ mb: 0.5 }}>Search your documents</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Enter a question or words to find relevant content.</Typography>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ xs: 'stretch', sm: 'flex-end' }}>
           <LabeledInput fullWidth label="Search query" placeholder="Enter a question or keywords" value={query} inputProps={{ maxLength: 1000 }}
             onChange={event => setQuery(event.target.value)} />
-          <Tooltip title="Search"><span><IconButton type="submit" aria-label="Search" color="primary" disabled={loading || !query.trim() || modelStatus === 'loading' || modelStatus === 'failed' || rerankStatus === 'loading' || rerankStatus === 'failed'}><DocumentActionIcon name="search" /></IconButton></span></Tooltip>
+          <Button type="submit" variant="contained" startIcon={<DocumentActionIcon name="search" />} disabled={loading || !query.trim() || modelStatus === 'loading' || modelStatus === 'failed' || rerankStatus === 'loading' || rerankStatus === 'failed'}>Search</Button>
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 2, mb: 1 }}>Narrow results to specific documents or formats.</Typography>
         <Box sx={{ display: 'grid', gap: 1.5, alignItems: 'end', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
           <LabeledInput fullWidth select label="Documents" value={selectedDocuments}
             SelectProps={{
               multiple: true,
+              displayEmpty: true,
               onClose: applySelection,
               MenuProps: {
                 PaperProps: { sx: { maxWidth: { xs: 'calc(100vw - 32px)', sm: 440 } } },
@@ -261,6 +260,7 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete }: {
           <LabeledInput fullWidth select label="Formats" value={selectedFormats}
             SelectProps={{
               multiple: true,
+              displayEmpty: true,
               onClose: applySelection,
               renderValue: (selected: unknown) => {
                 const values = selected as string[]
@@ -278,7 +278,7 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete }: {
           <Tooltip title="Clear filters"><Box component="span" sx={{ justifySelf: 'end', gridColumn: { sm: '-2 / -1' } }}><IconButton aria-label="Clear search filters" onClick={clearFilters} disabled={!filtersActive}><DocumentActionIcon name="clear" /></IconButton></Box></Tooltip>
         </Box>
       </Paper>
-      {!!recent.length && <Paper className="workspace-card" variant="outlined" sx={{ p: { xs: 1.5, sm: 2 } }}>
+      {!!recent.length && <Paper className="workspace-card recent-searches" variant="outlined" sx={{ p: { xs: 1.5, sm: 2 } }}>
         <Typography variant="subtitle1">Recent searches</Typography>
         <Stack direction="row" flexWrap="wrap" useFlexGap gap={1} sx={{ mt: 1 }}>
           {recent.map(item => <Chip key={item.id} label={item.query} variant="outlined" clickable onClick={() => {
@@ -296,7 +296,7 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete }: {
       {!!response?.results.length && <Box role="region" aria-label="Search results" tabIndex={0}
         sx={{ minHeight: 240, maxHeight: 'clamp(240px, 55dvh, 700px)', overflowY: 'auto', pr: 1 }}>
         <Stack spacing={2}>
-      {response?.results.map(result => <Paper key={result.document_id} className="workspace-card" variant="outlined" sx={{ p: { xs: 1.5, sm: 2 } }}>
+      {response?.results.map(result => <Paper key={result.document_id} className="workspace-card search-result" variant="outlined" sx={{ p: { xs: 1.5, sm: 2 } }}>
         <Stack spacing={1.5}>
           <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
             <DocumentFormatBadge format={result.format} />

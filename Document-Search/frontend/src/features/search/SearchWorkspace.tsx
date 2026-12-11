@@ -1,4 +1,4 @@
-import { Box, Container, IconButton, Paper, Stack, Tab, Tabs, Tooltip, useMediaQuery, useTheme } from '@mui/material'
+import { Box, Container, IconButton, Paper, Stack, Tab, Tabs, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DocumentPreviewFrame, DocumentPreviewHeader, type PreviewDocument } from '../../components/DocumentPreviewDialog'
 import { SearchHistory } from '../history/SearchHistory'
@@ -47,7 +47,7 @@ export function SearchWorkspace() {
     if (mobile) panel.current?.scrollIntoView({ behavior: 'auto', block: 'start' })
   }, [mobile, preview])
 
-  return <Container component="main" maxWidth="xl" sx={{ py: { xs: 2, md: 3 }, px: { xs: 2, md: 3 } }}>
+  return <Container className="search-workspace" component="main" maxWidth={false} sx={{ p: 2 }}>
     <Tabs value={tab} onChange={(_, value: SearchTab) => selectTab(value)} aria-label="Search pages"
       sx={{ mb: 2, borderBottom: 1, borderColor: 'divider', '& .MuiTab-root': { minHeight: 48, px: 3 }, '& .Mui-selected': { color: 'primary.main', fontWeight: 700, bgcolor: 'action.hover', borderRadius: '8px 8px 0 0' }, '& .MuiTabs-indicator': { height: 3, borderRadius: 2 } }}>
       <Tab id="search-tab" aria-controls="search-panel" value="search" label="Search" />
@@ -75,6 +75,7 @@ export function SearchWorkspace() {
     </Box>
     <Box role="tabpanel" id="history-panel" aria-labelledby="history-tab" hidden={tab !== 'history'} sx={{ minWidth: 0 }}>
       <Stack spacing={2}>
+        <Box className="page-heading"><Typography component="h1" variant="h4">Search history</Typography><Typography color="text.secondary" sx={{ mt: 0.5 }}>Review and rerun your previous searches.</Typography></Box>
         <Box ref={setFiltersTarget} />
         <SearchHistory controlsTarget={filtersTarget} refreshKey={historyVersion}
           onRun={(query, mode) => { setSelectedSearch({ query, mode, token: crypto.randomUUID() }); setPreview(null); selectTab('search') }} />
