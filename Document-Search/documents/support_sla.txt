@@ -1,0 +1,2 @@
+Customer Support SLA
+Priority P1 incidents require a response within 15 minutes. Priority P2 incidents require a response within 2 hours. Support is available 24/7 for P1 incidents.

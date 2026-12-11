@@ -1,0 +1,202 @@
+[
+  {
+    "query": "How many annual vacation days do employees earn?",
+    "relevant": [
+      "hr_leave.pdf"
+    ]
+  },
+  {
+    "query": "How many weeks of parental leave are paid?",
+    "relevant": [
+      "hr_parental.docx"
+    ]
+  },
+  {
+    "query": "When must recruiters respond after interviews?",
+    "relevant": [
+      "hr_recruiting.txt"
+    ]
+  },
+  {
+    "query": "What must supplier invoices include?",
+    "relevant": [
+      "finance_invoice.pdf"
+    ]
+  },
+  {
+    "query": "How soon must expense claims be submitted?",
+    "relevant": [
+      "finance_expense.docx"
+    ]
+  },
+  {
+    "query": "When do budget owners review forecast variances?",
+    "relevant": [
+      "finance_budget.txt"
+    ]
+  },
+  {
+    "query": "What is required for remote access?",
+    "relevant": [
+      "security_access.pdf"
+    ]
+  },
+  {
+    "query": "How quickly must phishing incidents be reported?",
+    "relevant": [
+      "security_incident.docx"
+    ]
+  },
+  {
+    "query": "How long must administrator passwords be?",
+    "relevant": [
+      "security_password.txt"
+    ]
+  },
+  {
+    "query": "When are warehouse cycle counts performed?",
+    "relevant": [
+      "operations_stock.pdf"
+    ]
+  },
+  {
+    "query": "Which orders ship on the same day?",
+    "relevant": [
+      "operations_shipping.docx"
+    ]
+  },
+  {
+    "query": "What should inspectors do with damaged packages?",
+    "relevant": [
+      "operations_quality.txt"
+    ]
+  },
+  {
+    "query": "What is the response target for severity one incidents?",
+    "relevant": [
+      "support_urgent.pdf"
+    ]
+  },
+  {
+    "query": "When are severity three tickets answered?",
+    "relevant": [
+      "support_normal.docx"
+    ]
+  },
+  {
+    "query": "When can customers request a refund?",
+    "relevant": [
+      "support_refund.txt"
+    ]
+  },
+  {
+    "query": "Which contracts need legal review?",
+    "relevant": [
+      "legal_contract.pdf"
+    ]
+  },
+  {
+    "query": "How long are expired contracts retained?",
+    "relevant": [
+      "legal_retention.docx"
+    ]
+  },
+  {
+    "query": "Who acknowledges privacy requests?",
+    "relevant": [
+      "legal_privacy.txt"
+    ]
+  },
+  {
+    "query": "Who approves discounts above fifteen percent?",
+    "relevant": [
+      "sales_discount.pdf"
+    ]
+  },
+  {
+    "query": "When must sales opportunities be updated?",
+    "relevant": [
+      "sales_pipeline.docx"
+    ]
+  },
+  {
+    "query": "When should account managers contact renewing customers?",
+    "relevant": [
+      "sales_renewal.txt"
+    ]
+  },
+  {
+    "query": "What approvals are required for production deployment?",
+    "relevant": [
+      "engineering_deploy.pdf"
+    ]
+  },
+  {
+    "query": "When are database recovery tests performed?",
+    "relevant": [
+      "engineering_backup.docx"
+    ]
+  },
+  {
+    "query": "How many reviewers are required before merging code?",
+    "relevant": [
+      "engineering_review.txt"
+    ]
+  },
+  {
+    "query": "What must visitors do on arrival?",
+    "relevant": [
+      "facilities_visitor.pdf"
+    ]
+  },
+  {
+    "query": "Where should staff assemble during evacuation?",
+    "relevant": [
+      "facilities_fire.docx"
+    ]
+  },
+  {
+    "query": "When are departing employee access cards deactivated?",
+    "relevant": [
+      "facilities_access.txt"
+    ]
+  },
+  {
+    "query": "What must new suppliers complete before approval?",
+    "relevant": [
+      "procurement_supplier.pdf"
+    ]
+  },
+  {
+    "query": "How many quotes are required for large purchases?",
+    "relevant": [
+      "procurement_purchase.docx"
+    ]
+  },
+  {
+    "query": "When should delivery discrepancies be reported?",
+    "relevant": [
+      "procurement_delivery.txt"
+    ]
+  },
+  {
+    "query": "deep ocean coral spawning",
+    "relevant": []
+  },
+  {
+    "query": "rocket engine satellite orbit",
+    "relevant": []
+  },
+  {
+    "query": "sourdough bread baking",
+    "relevant": []
+  },
+  {
+    "query": "zqxv 883 pjk",
+    "relevant": []
+  },
+  {
+    "query": "history of medieval astronomy",
+    "relevant": []
+  }
+]

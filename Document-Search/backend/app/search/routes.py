@@ -1,0 +1,291 @@
+import math
+import re
+from collections import defaultdict
+from time import perf_counter
+from typing import Literal
+from uuid import UUID
+
+from fastapi import APIRouter, Request
+from opensearchpy import NotFoundError, OpenSearchException
+from pydantic import BaseModel, Field, field_validator
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.documents.chunks import embedding_model
+from app.documents.http import DocumentRoute, error
+from app.documents.model import Document
+from app.search.rerank import rerank
+
+router = APIRouter(prefix="/api/v1", tags=["search"], route_class=DocumentRoute)
+RANK_CONSTANT = 60
+SOURCE_FIELDS = [
+    "document_id",
+    "chunk_id",
+    "text",
+    "page_start",
+    "page_end",
+    "char_start",
+    "char_end",
+]
+
+
+class SearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=1000)
+    mode: Literal["keyword", "semantic", "hybrid"] = "hybrid"
+    page: int = Field(default=1, ge=1, le=100)
+    page_size: int = Field(default=10, ge=1, le=50)
+
+    @field_validator("query")
+    @classmethod
+    def strip_query(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Enter a search query.")
+        return value
+
+
+class MatchingChunk(BaseModel):
+    chunk_id: str
+    snippet: str
+    score: float
+    page_start: int | None
+    page_end: int | None
+    char_start: int | None
+    char_end: int | None
+
+
+class SearchResult(BaseModel):
+    document_id: UUID
+    title: str
+    format: str
+    score: float
+    chunks: list[MatchingChunk]
+
+
+class SearchResponse(BaseModel):
+    results: list[SearchResult]
+    total: int
+    page: int
+    page_size: int
+    took_ms: float
+    candidate_limit: int
+
+
+def fuse(rankings: list[list[dict]]) -> list[dict]:
+    scores: dict[str, float] = defaultdict(float)
+    hits: dict[str, dict] = {}
+    for ranking in rankings:
+        for rank, hit in enumerate(ranking, 1):
+            scores[hit["_id"]] += 1 / (RANK_CONSTANT + rank)
+            hits[hit["_id"]] = hit
+    return [
+        {**hits[key], "_score": scores[key]}
+        for key in sorted(scores, key=lambda key: (-scores[key], key))
+    ]
+
+
+def snippet(content: str, query: str) -> str:
+    lowered = content.lower()
+    words = re.findall(r"\w+", query.lower())
+    position = min((lowered.find(word) for word in words if word in lowered), default=0)
+    start = max(0, position - 100)
+    end = min(len(content), start + 360)
+    return (
+        ("…" if start else "")
+        + content[start:end].strip()
+        + ("…" if end < len(content) else "")
+    )
+
+
+def keyword_query(query: str) -> dict:
+    fields = ["title^2", "text"]
+    if len(query) >= 2 and query.startswith('"') and query.endswith('"'):
+        return {
+            "multi_match": {"query": query[1:-1], "fields": fields, "type": "phrase"}
+        }
+    return {
+        "bool": {
+            "should": [
+                {"multi_match": {"query": query, "fields": fields}},
+                {
+                    "multi_match": {
+                        "query": query,
+                        "fields": fields,
+                        "type": "phrase",
+                        "boost": 2,
+                    }
+                },
+            ],
+            "minimum_should_match": 1,
+        }
+    }
+
+
+@router.post("/search", response_model=SearchResponse)
+def search(payload: SearchRequest, request: Request) -> SearchResponse:
+    started = perf_counter()
+    model_status = getattr(request.app.state, "embedding_status", "ready")
+    if payload.mode != "keyword" and model_status != "ready":
+        message = (
+            "The search model is still loading. Try keyword search meanwhile."
+            if model_status == "loading"
+            else "The search model could not be loaded. Restart the backend to retry."
+        )
+        raise error(503, "model_" + model_status, message)
+    client = request.app.state.search_client
+    settings = request.app.state.settings
+    if payload.mode == "hybrid" and getattr(
+        settings, "search_rerank_enabled", False
+    ):
+        status = getattr(request.app.state, "rerank_status", "loading")
+        if status != "ready":
+            raise error(
+                503,
+                "reranker_" + status,
+                "The search reranker is " + status + ".",
+            )
+    index = settings.opensearch_documents_index
+    limit = settings.search_candidate_limit
+    with Session(request.app.state.engine) as session:
+        eligible = [str(value) for value in session.scalars(
+            select(Document.id).where(Document.status == "ready")
+        )]
+    if not eligible:
+        return SearchResponse(
+            results=[], total=0, page=payload.page, page_size=payload.page_size,
+            took_ms=round((perf_counter() - started) * 1000, 2), candidate_limit=limit,
+        )
+    # OpenSearch's default index.max_terms_count is 65536. Fail explicitly rather
+    # than silently dropping Ready documents when a local library exceeds it.
+    if len(eligible) > 65536:
+        raise error(
+            503, "search_capacity", "The document library exceeds search capacity."
+        )
+    eligibility = {"terms": {"document_id": eligible}}
+    rankings = []
+    try:
+        if not client.indices.exists(index=index):
+            return SearchResponse(
+                results=[],
+                total=0,
+                page=payload.page,
+                page_size=payload.page_size,
+                took_ms=(perf_counter() - started) * 1000,
+                candidate_limit=limit,
+            )
+        if payload.mode in ("keyword", "hybrid"):
+            keyword = client.search(
+                index=index,
+                body={
+                    "size": limit,
+                    "_source": SOURCE_FIELDS,
+                    "query": {"bool": {
+                        "must": [keyword_query(payload.query)],
+                        "filter": [eligibility],
+                    }},
+                },
+            )
+            rankings.append(keyword["hits"]["hits"])
+        if payload.mode in ("semantic", "hybrid"):
+            model = embedding_model()
+            query = (
+                "Represent this sentence for searching relevant passages: "
+                + payload.query
+            )
+            tokens = model.tokenizer(
+                query, add_special_tokens=True, truncation=False, verbose=False
+            )
+            if len(tokens["input_ids"]) > model.max_seq_length:
+                raise error(422, "query_too_long", "The search query is too long.")
+            vector = model.encode(query, normalize_embeddings=True, prompt="").tolist()
+            semantic = client.search(
+                index=index,
+                body={
+                    "size": limit,
+                    "_source": SOURCE_FIELDS,
+                    "min_score": settings.search_semantic_min_score,
+                    "query": {"knn": {"embedding": {
+                        "vector": vector, "k": limit, "filter": eligibility,
+                    }}},
+                },
+            )
+            rankings.append(semantic["hits"]["hits"])
+    except NotFoundError:
+        rankings = []
+    except OpenSearchException as exc:
+        raise error(
+            503, "search_unavailable", "Search is temporarily unavailable."
+        ) from exc
+    except (OSError, RuntimeError) as exc:
+        raise error(
+            503, "search_unavailable", "Search is temporarily unavailable."
+        ) from exc
+
+    hits = (
+        fuse(rankings)
+        if payload.mode == "hybrid"
+        else (rankings[0] if rankings else [])
+    )
+    if payload.mode == "hybrid" and getattr(
+        settings, "search_rerank_enabled", False
+    ):
+        try:
+            hits = rerank(payload.query, hits, settings.search_rerank_limit)
+        except (OSError, RuntimeError) as exc:
+            raise error(
+                503, "reranker_unavailable", "Search reranking is unavailable."
+            ) from exc
+    identifiers = []
+    for hit in hits:
+        try:
+            identifiers.append(UUID(hit["_source"]["document_id"]))
+        except (KeyError, ValueError, TypeError):
+            continue
+    with Session(request.app.state.engine) as session:
+        ready = {
+            str(doc.id): doc
+            for doc in session.scalars(
+                select(Document).where(
+                    Document.id.in_(identifiers), Document.status == "ready"
+                )
+            )
+        }
+        grouped: dict[str, SearchResult] = {}
+        for hit in hits:
+            source = hit["_source"]
+            doc = ready.get(source.get("document_id"))
+            if doc is None:
+                continue
+            score = float(hit.get("_score") or 0)
+            if not math.isfinite(score):
+                continue
+            key = str(doc.id)
+            if key not in grouped:
+                grouped[key] = SearchResult(
+                    document_id=doc.id,
+                    title=doc.name,
+                    format=doc.format,
+                    score=score,
+                    chunks=[],
+                )
+            grouped[key].chunks.append(
+                MatchingChunk(
+                    chunk_id=source["chunk_id"],
+                    snippet=snippet(source["text"], payload.query),
+                    score=score,
+                    page_start=source.get("page_start"),
+                    page_end=source.get("page_end"),
+                    char_start=source.get("char_start"),
+                    char_end=source.get("char_end"),
+                )
+            )
+        documents = list(grouped.values())
+        start = (payload.page - 1) * payload.page_size
+        return SearchResponse(
+            results=documents[start : start + payload.page_size],
+            total=len(documents),
+            page=payload.page,
+            page_size=payload.page_size,
+            took_ms=round((perf_counter() - started) * 1000, 2),
+            candidate_limit=limit,
+        )

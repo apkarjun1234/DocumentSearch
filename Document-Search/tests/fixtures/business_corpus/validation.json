@@ -1,0 +1,202 @@
+[
+  {
+    "query": "How much paid time off can staff use yearly?",
+    "relevant": [
+      "hr_leave.pdf"
+    ]
+  },
+  {
+    "query": "What is the paid leave allowance for adoption?",
+    "relevant": [
+      "hr_parental.docx"
+    ]
+  },
+  {
+    "query": "What is the candidate response deadline?",
+    "relevant": [
+      "hr_recruiting.txt"
+    ]
+  },
+  {
+    "query": "When should vendors submit bills?",
+    "relevant": [
+      "finance_invoice.pdf"
+    ]
+  },
+  {
+    "query": "What evidence is needed for reimbursement?",
+    "relevant": [
+      "finance_expense.docx"
+    ]
+  },
+  {
+    "query": "What budget variance requires review?",
+    "relevant": [
+      "finance_budget.txt"
+    ]
+  },
+  {
+    "query": "How do employees securely log in offsite?",
+    "relevant": [
+      "security_access.pdf"
+    ]
+  },
+  {
+    "query": "Who handles suspected malicious emails?",
+    "relevant": [
+      "security_incident.docx"
+    ]
+  },
+  {
+    "query": "What password rule applies to privileged accounts?",
+    "relevant": [
+      "security_password.txt"
+    ]
+  },
+  {
+    "query": "What stock discrepancy triggers investigation?",
+    "relevant": [
+      "operations_stock.pdf"
+    ]
+  },
+  {
+    "query": "What is the shipping cutoff time?",
+    "relevant": [
+      "operations_shipping.docx"
+    ]
+  },
+  {
+    "query": "How are defective shipments documented?",
+    "relevant": [
+      "operations_quality.txt"
+    ]
+  },
+  {
+    "query": "How quickly does urgent customer support respond?",
+    "relevant": [
+      "support_urgent.pdf"
+    ]
+  },
+  {
+    "query": "What is the normal support response target?",
+    "relevant": [
+      "support_normal.docx"
+    ]
+  },
+  {
+    "query": "What is the unopened product return window?",
+    "relevant": [
+      "support_refund.txt"
+    ]
+  },
+  {
+    "query": "What contract value requires counsel approval?",
+    "relevant": [
+      "legal_contract.pdf"
+    ]
+  },
+  {
+    "query": "What is the agreement retention period?",
+    "relevant": [
+      "legal_retention.docx"
+    ]
+  },
+  {
+    "query": "What is the deadline to acknowledge a data request?",
+    "relevant": [
+      "legal_privacy.txt"
+    ]
+  },
+  {
+    "query": "When is sales director approval required?",
+    "relevant": [
+      "sales_discount.pdf"
+    ]
+  },
+  {
+    "query": "What is the weekly sales forecast deadline?",
+    "relevant": [
+      "sales_pipeline.docx"
+    ]
+  },
+  {
+    "query": "How early should renewal outreach begin?",
+    "relevant": [
+      "sales_renewal.txt"
+    ]
+  },
+  {
+    "query": "What must accompany a release to production?",
+    "relevant": [
+      "engineering_deploy.pdf"
+    ]
+  },
+  {
+    "query": "How often are database backups created?",
+    "relevant": [
+      "engineering_backup.docx"
+    ]
+  },
+  {
+    "query": "Who must review a code change?",
+    "relevant": [
+      "engineering_review.txt"
+    ]
+  },
+  {
+    "query": "What identification must a visitor display?",
+    "relevant": [
+      "facilities_visitor.pdf"
+    ]
+  },
+  {
+    "query": "How often are fire drills held?",
+    "relevant": [
+      "facilities_fire.docx"
+    ]
+  },
+  {
+    "query": "How quickly is building access revoked after departure?",
+    "relevant": [
+      "facilities_access.txt"
+    ]
+  },
+  {
+    "query": "How are vendors screened before onboarding?",
+    "relevant": [
+      "procurement_supplier.pdf"
+    ]
+  },
+  {
+    "query": "What purchase amount triggers competitive quotations?",
+    "relevant": [
+      "procurement_purchase.docx"
+    ]
+  },
+  {
+    "query": "Who handles incorrect supplier deliveries?",
+    "relevant": [
+      "procurement_delivery.txt"
+    ]
+  },
+  {
+    "query": "jazz trumpet improvisation lessons",
+    "relevant": []
+  },
+  {
+    "query": "planetary geology on mars",
+    "relevant": []
+  },
+  {
+    "query": "wildflower garden irrigation",
+    "relevant": []
+  },
+  {
+    "query": "wqtx 772 pzx",
+    "relevant": []
+  },
+  {
+    "query": "repair a motorcycle engine",
+    "relevant": []
+  }
+]

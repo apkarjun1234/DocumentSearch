@@ -1,0 +1,21 @@
+﻿[
+ {"query":"annual paid time off allowance","relevant":["leave_policy.pdf"],"category":"paraphrase"},
+ {"query":"carry over vacation days","relevant":["leave_policy.pdf"],"category":"paraphrase"},
+ {"query":"4,500 hotel night limit","relevant":["travel_policy.pdf"],"category":"identifier"},
+ {"query":"how long do I have to submit a travel receipt","relevant":["travel_policy.pdf"],"category":"paraphrase"},
+ {"query":"Maya Raman project owner","relevant":["project_atlas.docx"],"category":"identifier"},
+ {"query":"date for the Atlas launch","relevant":["project_atlas.docx"],"category":"paraphrase"},
+ {"query":"14 characters password","relevant":["security_policy.docx"],"category":"identifier"},
+ {"query":"two factor login for working remotely","relevant":["security_policy.docx"],"category":"synonym"},
+ {"query":"backup_policy.txt","relevant":["backup_policy.txt"],"category":"filename"},
+ {"query":"how quickly must systems recover after a disaster","relevant":["backup_policy.txt"],"category":"paraphrase"},
+ {"query":"support_sla.txt","relevant":["support_sla.txt"],"category":"filename"},
+ {"query":"round the clock incident support","relevant":["support_sla.txt"],"category":"paraphrase"},
+ {"query":"company policy","relevant":["leave_policy.pdf","travel_policy.pdf","security_policy.docx","backup_policy.txt"],"category":"ambiguous"},
+ {"query":"baking artisan sourdough bread at home","relevant":[],"category":"unrelated"},
+ {"query":"where can I watch the baseball game","relevant":[],"category":"common-words"},
+ {"query":"steps for replacing a bicycle tyre","relevant":[],"category":"unrelated"},
+ {"query":"stars galaxies and gravitational waves","relevant":[],"category":"unrelated"},
+ {"query":"qmwzxv 8821 tpkq","relevant":[],"category":"random"},
+ {"query":"vkqjz pzxm 7381","relevant":[],"category":"random"}
+]

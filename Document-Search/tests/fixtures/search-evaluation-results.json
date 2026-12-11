@@ -1,0 +1,1408 @@
+[
+  {
+    "query": "How many days of annual vacation do staff get?",
+    "relevant": [
+      "leave_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "keyword",
+    "actual": [
+      "leave_policy.pdf",
+      "travel_policy.pdf",
+      "backup_policy.txt"
+    ],
+    "rank": 1,
+    "ms": 18.34,
+    "ids_unique": true
+  },
+  {
+    "query": "unused leave carry forward limit",
+    "relevant": [
+      "leave_policy.pdf"
+    ],
+    "category": "exact",
+    "mode": "keyword",
+    "actual": [
+      "leave_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 16.11,
+    "ids_unique": true
+  },
+  {
+    "query": "notify supervisor about emergency time off",
+    "relevant": [
+      "leave_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "keyword",
+    "actual": [
+      "backup_policy.txt",
+      "leave_policy.pdf"
+    ],
+    "rank": 2,
+    "ms": 17.37,
+    "ids_unique": true
+  },
+  {
+    "query": "how many hours to inform manager of urgent absence",
+    "relevant": [
+      "leave_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "keyword",
+    "actual": [
+      "leave_policy.pdf",
+      "backup_policy.txt",
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 17.14,
+    "ids_unique": true
+  },
+  {
+    "query": "hotel lodging expense reimbursement",
+    "relevant": [
+      "travel_policy.pdf"
+    ],
+    "category": "partial",
+    "mode": "keyword",
+    "actual": [
+      "travel_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 16.41,
+    "ids_unique": true
+  },
+  {
+    "query": "maximum nightly domestic hotel allowance",
+    "relevant": [
+      "travel_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "keyword",
+    "actual": [
+      "travel_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 16.43,
+    "ids_unique": true
+  },
+  {
+    "query": "submit travel receipts within ten working days",
+    "relevant": [
+      "travel_policy.pdf"
+    ],
+    "category": "exact",
+    "mode": "keyword",
+    "actual": [
+      "travel_policy.pdf",
+      "leave_policy.pdf",
+      "backup_policy.txt",
+      "support_sla.txt",
+      "security_policy.docx"
+    ],
+    "rank": 1,
+    "ms": 18.52,
+    "ids_unique": true
+  },
+  {
+    "query": "travel_policy.pdf",
+    "relevant": [
+      "travel_policy.pdf"
+    ],
+    "category": "identifier",
+    "mode": "keyword",
+    "actual": [
+      "travel_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 15.68,
+    "ids_unique": true
+  },
+  {
+    "query": "when is Project Atlas launching?",
+    "relevant": [
+      "project_atlas.docx"
+    ],
+    "category": "exact",
+    "mode": "keyword",
+    "actual": [
+      "project_atlas.docx",
+      "backup_policy.txt",
+      "travel_policy.pdf",
+      "security_policy.docx",
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 17.88,
+    "ids_unique": true
+  },
+  {
+    "query": "who manages the Atlas initiative",
+    "relevant": [
+      "project_atlas.docx"
+    ],
+    "category": "paraphrase",
+    "mode": "keyword",
+    "actual": [
+      "project_atlas.docx",
+      "backup_policy.txt",
+      "leave_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 15.35,
+    "ids_unique": true
+  },
+  {
+    "query": "project approved funding 850000 rupees",
+    "relevant": [
+      "project_atlas.docx"
+    ],
+    "category": "identifier",
+    "mode": "keyword",
+    "actual": [
+      "project_atlas.docx"
+    ],
+    "rank": 1,
+    "ms": 18.49,
+    "ids_unique": true
+  },
+  {
+    "query": "project_atlas.docx",
+    "relevant": [
+      "project_atlas.docx"
+    ],
+    "category": "filename",
+    "mode": "keyword",
+    "actual": [
+      "project_atlas.docx"
+    ],
+    "rank": 1,
+    "ms": 18.43,
+    "ids_unique": true
+  },
+  {
+    "query": "MFA required for remote login",
+    "relevant": [
+      "security_policy.docx"
+    ],
+    "category": "synonym",
+    "mode": "keyword",
+    "actual": [
+      "security_policy.docx",
+      "backup_policy.txt",
+      "project_atlas.docx",
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 16.32,
+    "ids_unique": true
+  },
+  {
+    "query": "minimum password length",
+    "relevant": [
+      "security_policy.docx"
+    ],
+    "category": "paraphrase",
+    "mode": "keyword",
+    "actual": [],
+    "rank": null,
+    "ms": 15.66,
+    "ids_unique": true
+  },
+  {
+    "query": "report security incidents in 30 minutes",
+    "relevant": [
+      "security_policy.docx"
+    ],
+    "category": "exact",
+    "mode": "keyword",
+    "actual": [
+      "security_policy.docx",
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 18.4,
+    "ids_unique": true
+  },
+  {
+    "query": "MULTI-FACTOR AUTHENTICATION",
+    "relevant": [
+      "security_policy.docx"
+    ],
+    "category": "case",
+    "mode": "keyword",
+    "actual": [
+      "security_policy.docx"
+    ],
+    "rank": 1,
+    "ms": 18.39,
+    "ids_unique": true
+  },
+  {
+    "query": "how long are backup copies kept",
+    "relevant": [
+      "backup_policy.txt"
+    ],
+    "category": "paraphrase",
+    "mode": "keyword",
+    "actual": [
+      "backup_policy.txt"
+    ],
+    "rank": 1,
+    "ms": 15.55,
+    "ids_unique": true
+  },
+  {
+    "query": "recovery time objective",
+    "relevant": [
+      "backup_policy.txt"
+    ],
+    "category": "phrase",
+    "mode": "keyword",
+    "actual": [
+      "backup_policy.txt"
+    ],
+    "rank": 1,
+    "ms": 16.62,
+    "ids_unique": true
+  },
+  {
+    "query": "restore point target for disaster recovery",
+    "relevant": [
+      "backup_policy.txt"
+    ],
+    "category": "paraphrase",
+    "mode": "keyword",
+    "actual": [
+      "backup_policy.txt",
+      "project_atlas.docx",
+      "security_policy.docx",
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 19.64,
+    "ids_unique": true
+  },
+  {
+    "query": "35 days retention",
+    "relevant": [
+      "backup_policy.txt"
+    ],
+    "category": "identifier",
+    "mode": "keyword",
+    "actual": [
+      "backup_policy.txt",
+      "leave_policy.pdf",
+      "travel_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 17.82,
+    "ids_unique": true
+  },
+  {
+    "query": "how quickly must critical customer tickets receive a response",
+    "relevant": [
+      "support_sla.txt"
+    ],
+    "category": "paraphrase",
+    "mode": "keyword",
+    "actual": [
+      "support_sla.txt",
+      "leave_policy.pdf",
+      "security_policy.docx",
+      "travel_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 17.33,
+    "ids_unique": true
+  },
+  {
+    "query": "P1",
+    "relevant": [
+      "support_sla.txt"
+    ],
+    "category": "identifier",
+    "mode": "keyword",
+    "actual": [
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 18.25,
+    "ids_unique": true
+  },
+  {
+    "query": "priority P2 response time",
+    "relevant": [
+      "support_sla.txt"
+    ],
+    "category": "exact",
+    "mode": "keyword",
+    "actual": [
+      "support_sla.txt",
+      "backup_policy.txt"
+    ],
+    "rank": 1,
+    "ms": 17.45,
+    "ids_unique": true
+  },
+  {
+    "query": "around the clock urgent support",
+    "relevant": [
+      "support_sla.txt"
+    ],
+    "category": "paraphrase",
+    "mode": "keyword",
+    "actual": [
+      "support_sla.txt",
+      "backup_policy.txt",
+      "project_atlas.docx",
+      "leave_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 18.19,
+    "ids_unique": true
+  },
+  {
+    "query": "spaceship lunar propulsion engine",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "keyword",
+    "actual": [],
+    "rank": null,
+    "ms": 16.52,
+    "ids_unique": true
+  },
+  {
+    "query": "recipe for chocolate birthday cake",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "keyword",
+    "actual": [
+      "backup_policy.txt",
+      "project_atlas.docx",
+      "security_policy.docx",
+      "support_sla.txt"
+    ],
+    "rank": null,
+    "ms": 17.97,
+    "ids_unique": true
+  },
+  {
+    "query": "how to plant tomato seedlings in a garden",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "keyword",
+    "actual": [
+      "support_sla.txt",
+      "leave_policy.pdf"
+    ],
+    "rank": null,
+    "ms": 16.79,
+    "ids_unique": true
+  },
+  {
+    "query": "orchestral violin tuning and sheet music",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "keyword",
+    "actual": [
+      "backup_policy.txt"
+    ],
+    "rank": null,
+    "ms": 16.73,
+    "ids_unique": true
+  },
+  {
+    "query": "ocean coral reef marine biodiversity",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "keyword",
+    "actual": [],
+    "rank": null,
+    "ms": 18.78,
+    "ids_unique": true
+  },
+  {
+    "query": "professional football league standings",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "keyword",
+    "actual": [],
+    "rank": null,
+    "ms": 15.48,
+    "ids_unique": true
+  },
+  {
+    "query": "zzzxqvnonexistentterm",
+    "relevant": [],
+    "category": "random",
+    "mode": "keyword",
+    "actual": [],
+    "rank": null,
+    "ms": 16.49,
+    "ids_unique": true
+  },
+  {
+    "query": "qzxw 849z pxkq",
+    "relevant": [],
+    "category": "random",
+    "mode": "keyword",
+    "actual": [],
+    "rank": null,
+    "ms": 14.77,
+    "ids_unique": true
+  },
+  {
+    "query": "bqvtxj 96734",
+    "relevant": [],
+    "category": "random",
+    "mode": "keyword",
+    "actual": [],
+    "rank": null,
+    "ms": 17.15,
+    "ids_unique": true
+  },
+  {
+    "query": "xylq wvzm pjqk",
+    "relevant": [],
+    "category": "random",
+    "mode": "keyword",
+    "actual": [],
+    "rank": null,
+    "ms": 14.4,
+    "ids_unique": true
+  },
+  {
+    "query": "How many days of annual vacation do staff get?",
+    "relevant": [
+      "leave_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "semantic",
+    "actual": [
+      "leave_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 211.92,
+    "ids_unique": true
+  },
+  {
+    "query": "unused leave carry forward limit",
+    "relevant": [
+      "leave_policy.pdf"
+    ],
+    "category": "exact",
+    "mode": "semantic",
+    "actual": [
+      "leave_policy.pdf",
+      "travel_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 119.02,
+    "ids_unique": true
+  },
+  {
+    "query": "notify supervisor about emergency time off",
+    "relevant": [
+      "leave_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "semantic",
+    "actual": [
+      "leave_policy.pdf",
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 186.6,
+    "ids_unique": true
+  },
+  {
+    "query": "how many hours to inform manager of urgent absence",
+    "relevant": [
+      "leave_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "semantic",
+    "actual": [
+      "leave_policy.pdf",
+      "support_sla.txt",
+      "travel_policy.pdf",
+      "security_policy.docx"
+    ],
+    "rank": 1,
+    "ms": 189.22,
+    "ids_unique": true
+  },
+  {
+    "query": "hotel lodging expense reimbursement",
+    "relevant": [
+      "travel_policy.pdf"
+    ],
+    "category": "partial",
+    "mode": "semantic",
+    "actual": [
+      "travel_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 190.86,
+    "ids_unique": true
+  },
+  {
+    "query": "maximum nightly domestic hotel allowance",
+    "relevant": [
+      "travel_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "semantic",
+    "actual": [
+      "travel_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 126.99,
+    "ids_unique": true
+  },
+  {
+    "query": "submit travel receipts within ten working days",
+    "relevant": [
+      "travel_policy.pdf"
+    ],
+    "category": "exact",
+    "mode": "semantic",
+    "actual": [
+      "travel_policy.pdf",
+      "leave_policy.pdf",
+      "security_policy.docx",
+      "support_sla.txt",
+      "backup_policy.txt"
+    ],
+    "rank": 1,
+    "ms": 190.92,
+    "ids_unique": true
+  },
+  {
+    "query": "travel_policy.pdf",
+    "relevant": [
+      "travel_policy.pdf"
+    ],
+    "category": "identifier",
+    "mode": "semantic",
+    "actual": [
+      "travel_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 117.67,
+    "ids_unique": true
+  },
+  {
+    "query": "when is Project Atlas launching?",
+    "relevant": [
+      "project_atlas.docx"
+    ],
+    "category": "exact",
+    "mode": "semantic",
+    "actual": [
+      "project_atlas.docx"
+    ],
+    "rank": 1,
+    "ms": 181.94,
+    "ids_unique": true
+  },
+  {
+    "query": "who manages the Atlas initiative",
+    "relevant": [
+      "project_atlas.docx"
+    ],
+    "category": "paraphrase",
+    "mode": "semantic",
+    "actual": [
+      "project_atlas.docx"
+    ],
+    "rank": 1,
+    "ms": 120.36,
+    "ids_unique": true
+  },
+  {
+    "query": "project approved funding 850000 rupees",
+    "relevant": [
+      "project_atlas.docx"
+    ],
+    "category": "identifier",
+    "mode": "semantic",
+    "actual": [
+      "project_atlas.docx"
+    ],
+    "rank": 1,
+    "ms": 195.49,
+    "ids_unique": true
+  },
+  {
+    "query": "project_atlas.docx",
+    "relevant": [
+      "project_atlas.docx"
+    ],
+    "category": "filename",
+    "mode": "semantic",
+    "actual": [
+      "project_atlas.docx"
+    ],
+    "rank": 1,
+    "ms": 192.4,
+    "ids_unique": true
+  },
+  {
+    "query": "MFA required for remote login",
+    "relevant": [
+      "security_policy.docx"
+    ],
+    "category": "synonym",
+    "mode": "semantic",
+    "actual": [
+      "security_policy.docx"
+    ],
+    "rank": 1,
+    "ms": 189.05,
+    "ids_unique": true
+  },
+  {
+    "query": "minimum password length",
+    "relevant": [
+      "security_policy.docx"
+    ],
+    "category": "paraphrase",
+    "mode": "semantic",
+    "actual": [
+      "security_policy.docx"
+    ],
+    "rank": 1,
+    "ms": 116.34,
+    "ids_unique": true
+  },
+  {
+    "query": "report security incidents in 30 minutes",
+    "relevant": [
+      "security_policy.docx"
+    ],
+    "category": "exact",
+    "mode": "semantic",
+    "actual": [
+      "security_policy.docx",
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 209.43,
+    "ids_unique": true
+  },
+  {
+    "query": "MULTI-FACTOR AUTHENTICATION",
+    "relevant": [
+      "security_policy.docx"
+    ],
+    "category": "case",
+    "mode": "semantic",
+    "actual": [
+      "security_policy.docx"
+    ],
+    "rank": 1,
+    "ms": 127.95,
+    "ids_unique": true
+  },
+  {
+    "query": "how long are backup copies kept",
+    "relevant": [
+      "backup_policy.txt"
+    ],
+    "category": "paraphrase",
+    "mode": "semantic",
+    "actual": [
+      "backup_policy.txt",
+      "leave_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 208.4,
+    "ids_unique": true
+  },
+  {
+    "query": "recovery time objective",
+    "relevant": [
+      "backup_policy.txt"
+    ],
+    "category": "phrase",
+    "mode": "semantic",
+    "actual": [
+      "backup_policy.txt"
+    ],
+    "rank": 1,
+    "ms": 135.88,
+    "ids_unique": true
+  },
+  {
+    "query": "restore point target for disaster recovery",
+    "relevant": [
+      "backup_policy.txt"
+    ],
+    "category": "paraphrase",
+    "mode": "semantic",
+    "actual": [
+      "backup_policy.txt"
+    ],
+    "rank": 1,
+    "ms": 188.98,
+    "ids_unique": true
+  },
+  {
+    "query": "35 days retention",
+    "relevant": [
+      "backup_policy.txt"
+    ],
+    "category": "identifier",
+    "mode": "semantic",
+    "actual": [
+      "backup_policy.txt",
+      "leave_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 111.98,
+    "ids_unique": true
+  },
+  {
+    "query": "how quickly must critical customer tickets receive a response",
+    "relevant": [
+      "support_sla.txt"
+    ],
+    "category": "paraphrase",
+    "mode": "semantic",
+    "actual": [
+      "support_sla.txt",
+      "security_policy.docx"
+    ],
+    "rank": 1,
+    "ms": 199.74,
+    "ids_unique": true
+  },
+  {
+    "query": "P1",
+    "relevant": [
+      "support_sla.txt"
+    ],
+    "category": "identifier",
+    "mode": "semantic",
+    "actual": [
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 117.98,
+    "ids_unique": true
+  },
+  {
+    "query": "priority P2 response time",
+    "relevant": [
+      "support_sla.txt"
+    ],
+    "category": "exact",
+    "mode": "semantic",
+    "actual": [
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 115.55,
+    "ids_unique": true
+  },
+  {
+    "query": "around the clock urgent support",
+    "relevant": [
+      "support_sla.txt"
+    ],
+    "category": "paraphrase",
+    "mode": "semantic",
+    "actual": [
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 117.72,
+    "ids_unique": true
+  },
+  {
+    "query": "spaceship lunar propulsion engine",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "semantic",
+    "actual": [],
+    "rank": null,
+    "ms": 118.56,
+    "ids_unique": true
+  },
+  {
+    "query": "recipe for chocolate birthday cake",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "semantic",
+    "actual": [],
+    "rank": null,
+    "ms": 118.28,
+    "ids_unique": true
+  },
+  {
+    "query": "how to plant tomato seedlings in a garden",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "semantic",
+    "actual": [],
+    "rank": null,
+    "ms": 182.82,
+    "ids_unique": true
+  },
+  {
+    "query": "orchestral violin tuning and sheet music",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "semantic",
+    "actual": [],
+    "rank": null,
+    "ms": 183.75,
+    "ids_unique": true
+  },
+  {
+    "query": "ocean coral reef marine biodiversity",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "semantic",
+    "actual": [],
+    "rank": null,
+    "ms": 119.74,
+    "ids_unique": true
+  },
+  {
+    "query": "professional football league standings",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "semantic",
+    "actual": [],
+    "rank": null,
+    "ms": 112.73,
+    "ids_unique": true
+  },
+  {
+    "query": "zzzxqvnonexistentterm",
+    "relevant": [],
+    "category": "random",
+    "mode": "semantic",
+    "actual": [],
+    "rank": null,
+    "ms": 186.39,
+    "ids_unique": true
+  },
+  {
+    "query": "qzxw 849z pxkq",
+    "relevant": [],
+    "category": "random",
+    "mode": "semantic",
+    "actual": [],
+    "rank": null,
+    "ms": 188.31,
+    "ids_unique": true
+  },
+  {
+    "query": "bqvtxj 96734",
+    "relevant": [],
+    "category": "random",
+    "mode": "semantic",
+    "actual": [],
+    "rank": null,
+    "ms": 189.81,
+    "ids_unique": true
+  },
+  {
+    "query": "xylq wvzm pjqk",
+    "relevant": [],
+    "category": "random",
+    "mode": "semantic",
+    "actual": [],
+    "rank": null,
+    "ms": 203.47,
+    "ids_unique": true
+  },
+  {
+    "query": "How many days of annual vacation do staff get?",
+    "relevant": [
+      "leave_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "hybrid",
+    "actual": [
+      "leave_policy.pdf",
+      "travel_policy.pdf",
+      "backup_policy.txt"
+    ],
+    "rank": 1,
+    "ms": 205.21,
+    "ids_unique": true
+  },
+  {
+    "query": "unused leave carry forward limit",
+    "relevant": [
+      "leave_policy.pdf"
+    ],
+    "category": "exact",
+    "mode": "hybrid",
+    "actual": [
+      "leave_policy.pdf",
+      "travel_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 122.2,
+    "ids_unique": true
+  },
+  {
+    "query": "notify supervisor about emergency time off",
+    "relevant": [
+      "leave_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "hybrid",
+    "actual": [
+      "leave_policy.pdf",
+      "backup_policy.txt",
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 207.83,
+    "ids_unique": true
+  },
+  {
+    "query": "how many hours to inform manager of urgent absence",
+    "relevant": [
+      "leave_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "hybrid",
+    "actual": [
+      "leave_policy.pdf",
+      "support_sla.txt",
+      "backup_policy.txt",
+      "travel_policy.pdf",
+      "security_policy.docx"
+    ],
+    "rank": 1,
+    "ms": 187.6,
+    "ids_unique": true
+  },
+  {
+    "query": "hotel lodging expense reimbursement",
+    "relevant": [
+      "travel_policy.pdf"
+    ],
+    "category": "partial",
+    "mode": "hybrid",
+    "actual": [
+      "travel_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 188.51,
+    "ids_unique": true
+  },
+  {
+    "query": "maximum nightly domestic hotel allowance",
+    "relevant": [
+      "travel_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "hybrid",
+    "actual": [
+      "travel_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 146.01,
+    "ids_unique": true
+  },
+  {
+    "query": "submit travel receipts within ten working days",
+    "relevant": [
+      "travel_policy.pdf"
+    ],
+    "category": "exact",
+    "mode": "hybrid",
+    "actual": [
+      "travel_policy.pdf",
+      "leave_policy.pdf",
+      "backup_policy.txt",
+      "security_policy.docx",
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 197.47,
+    "ids_unique": true
+  },
+  {
+    "query": "travel_policy.pdf",
+    "relevant": [
+      "travel_policy.pdf"
+    ],
+    "category": "identifier",
+    "mode": "hybrid",
+    "actual": [
+      "travel_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 121.11,
+    "ids_unique": true
+  },
+  {
+    "query": "when is Project Atlas launching?",
+    "relevant": [
+      "project_atlas.docx"
+    ],
+    "category": "exact",
+    "mode": "hybrid",
+    "actual": [
+      "project_atlas.docx",
+      "backup_policy.txt",
+      "travel_policy.pdf",
+      "security_policy.docx",
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 181.24,
+    "ids_unique": true
+  },
+  {
+    "query": "who manages the Atlas initiative",
+    "relevant": [
+      "project_atlas.docx"
+    ],
+    "category": "paraphrase",
+    "mode": "hybrid",
+    "actual": [
+      "project_atlas.docx",
+      "backup_policy.txt",
+      "leave_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 124.86,
+    "ids_unique": true
+  },
+  {
+    "query": "project approved funding 850000 rupees",
+    "relevant": [
+      "project_atlas.docx"
+    ],
+    "category": "identifier",
+    "mode": "hybrid",
+    "actual": [
+      "project_atlas.docx"
+    ],
+    "rank": 1,
+    "ms": 197.39,
+    "ids_unique": true
+  },
+  {
+    "query": "project_atlas.docx",
+    "relevant": [
+      "project_atlas.docx"
+    ],
+    "category": "filename",
+    "mode": "hybrid",
+    "actual": [
+      "project_atlas.docx"
+    ],
+    "rank": 1,
+    "ms": 187.85,
+    "ids_unique": true
+  },
+  {
+    "query": "MFA required for remote login",
+    "relevant": [
+      "security_policy.docx"
+    ],
+    "category": "synonym",
+    "mode": "hybrid",
+    "actual": [
+      "security_policy.docx",
+      "backup_policy.txt",
+      "project_atlas.docx",
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 193.09,
+    "ids_unique": true
+  },
+  {
+    "query": "minimum password length",
+    "relevant": [
+      "security_policy.docx"
+    ],
+    "category": "paraphrase",
+    "mode": "hybrid",
+    "actual": [
+      "security_policy.docx"
+    ],
+    "rank": 1,
+    "ms": 124.1,
+    "ids_unique": true
+  },
+  {
+    "query": "report security incidents in 30 minutes",
+    "relevant": [
+      "security_policy.docx"
+    ],
+    "category": "exact",
+    "mode": "hybrid",
+    "actual": [
+      "security_policy.docx",
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 194.73,
+    "ids_unique": true
+  },
+  {
+    "query": "MULTI-FACTOR AUTHENTICATION",
+    "relevant": [
+      "security_policy.docx"
+    ],
+    "category": "case",
+    "mode": "hybrid",
+    "actual": [
+      "security_policy.docx"
+    ],
+    "rank": 1,
+    "ms": 123.7,
+    "ids_unique": true
+  },
+  {
+    "query": "how long are backup copies kept",
+    "relevant": [
+      "backup_policy.txt"
+    ],
+    "category": "paraphrase",
+    "mode": "hybrid",
+    "actual": [
+      "backup_policy.txt",
+      "leave_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 182.9,
+    "ids_unique": true
+  },
+  {
+    "query": "recovery time objective",
+    "relevant": [
+      "backup_policy.txt"
+    ],
+    "category": "phrase",
+    "mode": "hybrid",
+    "actual": [
+      "backup_policy.txt"
+    ],
+    "rank": 1,
+    "ms": 126.44,
+    "ids_unique": true
+  },
+  {
+    "query": "restore point target for disaster recovery",
+    "relevant": [
+      "backup_policy.txt"
+    ],
+    "category": "paraphrase",
+    "mode": "hybrid",
+    "actual": [
+      "backup_policy.txt",
+      "project_atlas.docx",
+      "security_policy.docx",
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 189.09,
+    "ids_unique": true
+  },
+  {
+    "query": "35 days retention",
+    "relevant": [
+      "backup_policy.txt"
+    ],
+    "category": "identifier",
+    "mode": "hybrid",
+    "actual": [
+      "backup_policy.txt",
+      "leave_policy.pdf",
+      "travel_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 127.89,
+    "ids_unique": true
+  },
+  {
+    "query": "how quickly must critical customer tickets receive a response",
+    "relevant": [
+      "support_sla.txt"
+    ],
+    "category": "paraphrase",
+    "mode": "hybrid",
+    "actual": [
+      "support_sla.txt",
+      "security_policy.docx",
+      "leave_policy.pdf",
+      "travel_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 195.63,
+    "ids_unique": true
+  },
+  {
+    "query": "P1",
+    "relevant": [
+      "support_sla.txt"
+    ],
+    "category": "identifier",
+    "mode": "hybrid",
+    "actual": [
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 116.3,
+    "ids_unique": true
+  },
+  {
+    "query": "priority P2 response time",
+    "relevant": [
+      "support_sla.txt"
+    ],
+    "category": "exact",
+    "mode": "hybrid",
+    "actual": [
+      "support_sla.txt",
+      "backup_policy.txt"
+    ],
+    "rank": 1,
+    "ms": 131.48,
+    "ids_unique": true
+  },
+  {
+    "query": "around the clock urgent support",
+    "relevant": [
+      "support_sla.txt"
+    ],
+    "category": "paraphrase",
+    "mode": "hybrid",
+    "actual": [
+      "support_sla.txt",
+      "backup_policy.txt",
+      "project_atlas.docx",
+      "leave_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 129.92,
+    "ids_unique": true
+  },
+  {
+    "query": "spaceship lunar propulsion engine",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "hybrid",
+    "actual": [],
+    "rank": null,
+    "ms": 134.71,
+    "ids_unique": true
+  },
+  {
+    "query": "recipe for chocolate birthday cake",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "hybrid",
+    "actual": [
+      "backup_policy.txt",
+      "project_atlas.docx",
+      "security_policy.docx",
+      "support_sla.txt"
+    ],
+    "rank": null,
+    "ms": 126.45,
+    "ids_unique": true
+  },
+  {
+    "query": "how to plant tomato seedlings in a garden",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "hybrid",
+    "actual": [
+      "support_sla.txt",
+      "leave_policy.pdf"
+    ],
+    "rank": null,
+    "ms": 205.88,
+    "ids_unique": true
+  },
+  {
+    "query": "orchestral violin tuning and sheet music",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "hybrid",
+    "actual": [
+      "backup_policy.txt"
+    ],
+    "rank": null,
+    "ms": 183.27,
+    "ids_unique": true
+  },
+  {
+    "query": "ocean coral reef marine biodiversity",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "hybrid",
+    "actual": [],
+    "rank": null,
+    "ms": 122.8,
+    "ids_unique": true
+  },
+  {
+    "query": "professional football league standings",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "hybrid",
+    "actual": [],
+    "rank": null,
+    "ms": 114.3,
+    "ids_unique": true
+  },
+  {
+    "query": "zzzxqvnonexistentterm",
+    "relevant": [],
+    "category": "random",
+    "mode": "hybrid",
+    "actual": [],
+    "rank": null,
+    "ms": 193.28,
+    "ids_unique": true
+  },
+  {
+    "query": "qzxw 849z pxkq",
+    "relevant": [],
+    "category": "random",
+    "mode": "hybrid",
+    "actual": [],
+    "rank": null,
+    "ms": 192.99,
+    "ids_unique": true
+  },
+  {
+    "query": "bqvtxj 96734",
+    "relevant": [],
+    "category": "random",
+    "mode": "hybrid",
+    "actual": [],
+    "rank": null,
+    "ms": 183.45,
+    "ids_unique": true
+  },
+  {
+    "query": "xylq wvzm pjqk",
+    "relevant": [],
+    "category": "random",
+    "mode": "hybrid",
+    "actual": [],
+    "rank": null,
+    "ms": 197.18,
+    "ids_unique": true
+  }
+]

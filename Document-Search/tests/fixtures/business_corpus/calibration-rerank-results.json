@@ -1,0 +1,941 @@
+[
+  {
+    "query": "How many annual vacation days do employees earn?",
+    "relevant": [
+      "hr_leave.pdf"
+    ],
+    "baseline": [
+      "hr_leave.pdf",
+      "finance_expense.docx",
+      "sales_renewal.txt",
+      "finance_invoice.pdf",
+      "legal_privacy.txt",
+      "procurement_delivery.txt",
+      "support_normal.docx",
+      "hr_recruiting.txt",
+      "support_refund.txt"
+    ],
+    "reranked": [
+      "hr_leave.pdf",
+      "finance_expense.docx",
+      "legal_privacy.txt",
+      "sales_renewal.txt",
+      "hr_recruiting.txt",
+      "finance_invoice.pdf",
+      "support_normal.docx",
+      "support_refund.txt",
+      "procurement_delivery.txt"
+    ],
+    "baseline_ms": 306.39,
+    "rerank_ms": 147.33,
+    "top_scores": [
+      9.39971923828125,
+      -5.918645858764648,
+      -10.01324462890625
+    ]
+  },
+  {
+    "query": "How many weeks of parental leave are paid?",
+    "relevant": [
+      "hr_parental.docx"
+    ],
+    "baseline": [
+      "hr_parental.docx",
+      "hr_leave.pdf",
+      "facilities_access.txt",
+      "procurement_delivery.txt",
+      "support_refund.txt",
+      "engineering_backup.docx"
+    ],
+    "reranked": [
+      "hr_parental.docx",
+      "hr_leave.pdf",
+      "procurement_delivery.txt",
+      "support_refund.txt",
+      "facilities_access.txt",
+      "engineering_backup.docx"
+    ],
+    "baseline_ms": 209.43,
+    "rerank_ms": 95.28,
+    "top_scores": [
+      7.85637903213501,
+      -3.3474488258361816,
+      -9.819846153259277
+    ]
+  },
+  {
+    "query": "When must recruiters respond after interviews?",
+    "relevant": [
+      "hr_recruiting.txt"
+    ],
+    "baseline": [
+      "hr_recruiting.txt",
+      "legal_retention.docx",
+      "facilities_access.txt",
+      "finance_invoice.pdf",
+      "legal_privacy.txt",
+      "procurement_delivery.txt"
+    ],
+    "reranked": [
+      "hr_recruiting.txt",
+      "legal_privacy.txt",
+      "procurement_delivery.txt",
+      "legal_retention.docx",
+      "finance_invoice.pdf",
+      "facilities_access.txt"
+    ],
+    "baseline_ms": 212.29,
+    "rerank_ms": 110.69,
+    "top_scores": [
+      9.526555061340332,
+      -7.893352508544922,
+      -8.972210884094238
+    ]
+  },
+  {
+    "query": "What must supplier invoices include?",
+    "relevant": [
+      "finance_invoice.pdf"
+    ],
+    "baseline": [
+      "finance_invoice.pdf",
+      "procurement_purchase.docx",
+      "procurement_delivery.txt",
+      "procurement_supplier.pdf",
+      "legal_retention.docx",
+      "legal_privacy.txt",
+      "hr_recruiting.txt"
+    ],
+    "reranked": [
+      "finance_invoice.pdf",
+      "procurement_purchase.docx",
+      "procurement_delivery.txt",
+      "procurement_supplier.pdf",
+      "legal_retention.docx",
+      "hr_recruiting.txt",
+      "legal_privacy.txt"
+    ],
+    "baseline_ms": 221.81,
+    "rerank_ms": 111.55,
+    "top_scores": [
+      9.178740501403809,
+      -3.7458512783050537,
+      -4.728747367858887
+    ]
+  },
+  {
+    "query": "How soon must expense claims be submitted?",
+    "relevant": [
+      "finance_expense.docx"
+    ],
+    "baseline": [
+      "finance_expense.docx",
+      "finance_invoice.pdf",
+      "legal_privacy.txt",
+      "hr_recruiting.txt",
+      "procurement_delivery.txt",
+      "legal_retention.docx"
+    ],
+    "reranked": [
+      "finance_expense.docx",
+      "finance_invoice.pdf",
+      "legal_privacy.txt",
+      "procurement_delivery.txt",
+      "hr_recruiting.txt",
+      "legal_retention.docx"
+    ],
+    "baseline_ms": 204.15,
+    "rerank_ms": 91.65,
+    "top_scores": [
+      7.642980098724365,
+      -0.3728507161140442,
+      -2.442213535308838
+    ]
+  },
+  {
+    "query": "When do budget owners review forecast variances?",
+    "relevant": [
+      "finance_budget.txt"
+    ],
+    "baseline": [
+      "finance_budget.txt",
+      "sales_pipeline.docx",
+      "legal_contract.pdf"
+    ],
+    "reranked": [
+      "finance_budget.txt",
+      "sales_pipeline.docx",
+      "legal_contract.pdf"
+    ],
+    "baseline_ms": 208.8,
+    "rerank_ms": 63.35,
+    "top_scores": [
+      8.450263977050781,
+      -7.667901039123535,
+      -11.346134185791016
+    ]
+  },
+  {
+    "query": "What is required for remote access?",
+    "relevant": [
+      "security_access.pdf"
+    ],
+    "baseline": [
+      "security_access.pdf",
+      "operations_shipping.docx",
+      "legal_retention.docx",
+      "facilities_access.txt",
+      "support_refund.txt"
+    ],
+    "reranked": [
+      "security_access.pdf",
+      "facilities_access.txt",
+      "legal_retention.docx",
+      "support_refund.txt",
+      "operations_shipping.docx"
+    ],
+    "baseline_ms": 204.12,
+    "rerank_ms": 92.19,
+    "top_scores": [
+      7.767306327819824,
+      -10.478469848632812,
+      -11.202136993408203
+    ]
+  },
+  {
+    "query": "How quickly must phishing incidents be reported?",
+    "relevant": [
+      "security_incident.docx"
+    ],
+    "baseline": [
+      "security_incident.docx",
+      "procurement_delivery.txt",
+      "legal_privacy.txt",
+      "support_urgent.pdf",
+      "hr_recruiting.txt",
+      "legal_retention.docx",
+      "finance_invoice.pdf",
+      "support_normal.docx"
+    ],
+    "reranked": [
+      "security_incident.docx",
+      "support_urgent.pdf",
+      "legal_privacy.txt",
+      "procurement_delivery.txt",
+      "hr_recruiting.txt",
+      "support_normal.docx",
+      "finance_invoice.pdf",
+      "legal_retention.docx"
+    ],
+    "baseline_ms": 224.08,
+    "rerank_ms": 127.26,
+    "top_scores": [
+      6.807634353637695,
+      -0.42082127928733826,
+      -2.8419976234436035
+    ]
+  },
+  {
+    "query": "How long must administrator passwords be?",
+    "relevant": [
+      "security_password.txt"
+    ],
+    "baseline": [
+      "security_password.txt",
+      "legal_privacy.txt",
+      "legal_retention.docx",
+      "finance_invoice.pdf",
+      "procurement_delivery.txt",
+      "hr_recruiting.txt"
+    ],
+    "reranked": [
+      "security_password.txt",
+      "legal_privacy.txt",
+      "legal_retention.docx",
+      "finance_invoice.pdf",
+      "hr_recruiting.txt",
+      "procurement_delivery.txt"
+    ],
+    "baseline_ms": 205.42,
+    "rerank_ms": 104.61,
+    "top_scores": [
+      2.1965646743774414,
+      -3.819777488708496,
+      -6.743800640106201
+    ]
+  },
+  {
+    "query": "When are warehouse cycle counts performed?",
+    "relevant": [
+      "operations_stock.pdf"
+    ],
+    "baseline": [
+      "operations_stock.pdf",
+      "procurement_delivery.txt",
+      "facilities_access.txt",
+      "engineering_deploy.pdf",
+      "operations_shipping.docx",
+      "finance_invoice.pdf"
+    ],
+    "reranked": [
+      "operations_stock.pdf",
+      "procurement_delivery.txt",
+      "operations_shipping.docx",
+      "facilities_access.txt",
+      "finance_invoice.pdf",
+      "engineering_deploy.pdf"
+    ],
+    "baseline_ms": 215.89,
+    "rerank_ms": 104.99,
+    "top_scores": [
+      6.742560386657715,
+      -9.480390548706055,
+      -10.004796981811523
+    ]
+  },
+  {
+    "query": "Which orders ship on the same day?",
+    "relevant": [
+      "operations_shipping.docx"
+    ],
+    "baseline": [
+      "operations_shipping.docx",
+      "procurement_delivery.txt",
+      "engineering_backup.docx",
+      "facilities_access.txt",
+      "finance_invoice.pdf",
+      "sales_pipeline.docx",
+      "legal_retention.docx",
+      "sales_discount.pdf",
+      "engineering_review.txt",
+      "legal_privacy.txt",
+      "security_incident.docx",
+      "operations_stock.pdf",
+      "support_urgent.pdf",
+      "facilities_fire.docx"
+    ],
+    "reranked": [
+      "operations_shipping.docx",
+      "finance_invoice.pdf",
+      "procurement_delivery.txt",
+      "sales_pipeline.docx",
+      "engineering_backup.docx",
+      "facilities_access.txt",
+      "legal_privacy.txt",
+      "legal_retention.docx",
+      "sales_discount.pdf",
+      "engineering_review.txt",
+      "security_incident.docx",
+      "operations_stock.pdf",
+      "support_urgent.pdf",
+      "facilities_fire.docx"
+    ],
+    "baseline_ms": 214.48,
+    "rerank_ms": 138.77,
+    "top_scores": [
+      7.256765365600586,
+      -7.319271564483643,
+      -8.5006103515625
+    ]
+  },
+  {
+    "query": "What should inspectors do with damaged packages?",
+    "relevant": [
+      "operations_quality.txt"
+    ],
+    "baseline": [
+      "operations_quality.txt"
+    ],
+    "reranked": [
+      "operations_quality.txt"
+    ],
+    "baseline_ms": 218.67,
+    "rerank_ms": 45.59,
+    "top_scores": [
+      6.5625901222229
+    ]
+  },
+  {
+    "query": "What is the response target for severity one incidents?",
+    "relevant": [
+      "support_urgent.pdf"
+    ],
+    "baseline": [
+      "support_urgent.pdf",
+      "security_incident.docx",
+      "support_normal.docx",
+      "operations_shipping.docx",
+      "legal_retention.docx",
+      "engineering_review.txt",
+      "support_refund.txt",
+      "facilities_access.txt",
+      "sales_pipeline.docx",
+      "sales_discount.pdf",
+      "legal_privacy.txt",
+      "operations_stock.pdf",
+      "engineering_backup.docx",
+      "facilities_fire.docx"
+    ],
+    "reranked": [
+      "support_urgent.pdf",
+      "support_normal.docx",
+      "security_incident.docx",
+      "sales_discount.pdf",
+      "engineering_review.txt",
+      "operations_shipping.docx",
+      "legal_retention.docx",
+      "sales_pipeline.docx",
+      "facilities_access.txt",
+      "support_refund.txt",
+      "legal_privacy.txt",
+      "operations_stock.pdf",
+      "engineering_backup.docx",
+      "facilities_fire.docx"
+    ],
+    "baseline_ms": 222.81,
+    "rerank_ms": 162.83,
+    "top_scores": [
+      6.440556049346924,
+      -1.8289852142333984,
+      -6.597543716430664
+    ]
+  },
+  {
+    "query": "When are severity three tickets answered?",
+    "relevant": [
+      "support_normal.docx"
+    ],
+    "baseline": [
+      "support_normal.docx",
+      "facilities_access.txt",
+      "hr_recruiting.txt",
+      "support_urgent.pdf"
+    ],
+    "reranked": [
+      "support_normal.docx",
+      "support_urgent.pdf",
+      "hr_recruiting.txt",
+      "facilities_access.txt"
+    ],
+    "baseline_ms": 223.95,
+    "rerank_ms": 89.2,
+    "top_scores": [
+      6.110715866088867,
+      -2.7441844940185547,
+      -10.980337142944336
+    ]
+  },
+  {
+    "query": "When can customers request a refund?",
+    "relevant": [
+      "support_refund.txt"
+    ],
+    "baseline": [
+      "support_refund.txt",
+      "support_normal.docx",
+      "sales_renewal.txt",
+      "engineering_deploy.pdf",
+      "finance_invoice.pdf",
+      "security_password.txt",
+      "support_urgent.pdf",
+      "legal_privacy.txt",
+      "facilities_visitor.pdf",
+      "facilities_fire.docx"
+    ],
+    "reranked": [
+      "support_refund.txt",
+      "sales_renewal.txt",
+      "legal_privacy.txt",
+      "support_normal.docx",
+      "support_urgent.pdf",
+      "finance_invoice.pdf",
+      "facilities_fire.docx",
+      "facilities_visitor.pdf",
+      "engineering_deploy.pdf",
+      "security_password.txt"
+    ],
+    "baseline_ms": 228.41,
+    "rerank_ms": 146.56,
+    "top_scores": [
+      9.461127281188965,
+      -5.467401504516602,
+      -7.006122589111328
+    ]
+  },
+  {
+    "query": "Which contracts need legal review?",
+    "relevant": [
+      "legal_contract.pdf"
+    ],
+    "baseline": [
+      "legal_contract.pdf",
+      "legal_retention.docx",
+      "engineering_review.txt",
+      "finance_budget.txt",
+      "legal_privacy.txt"
+    ],
+    "reranked": [
+      "legal_contract.pdf",
+      "legal_retention.docx",
+      "engineering_review.txt",
+      "legal_privacy.txt",
+      "finance_budget.txt"
+    ],
+    "baseline_ms": 205.76,
+    "rerank_ms": 78.05,
+    "top_scores": [
+      7.337680816650391,
+      -5.041773319244385,
+      -7.482009410858154
+    ]
+  },
+  {
+    "query": "How long are expired contracts retained?",
+    "relevant": [
+      "legal_retention.docx"
+    ],
+    "baseline": [
+      "legal_retention.docx",
+      "legal_contract.pdf",
+      "facilities_access.txt"
+    ],
+    "reranked": [
+      "legal_retention.docx",
+      "facilities_access.txt",
+      "legal_contract.pdf"
+    ],
+    "baseline_ms": 197.31,
+    "rerank_ms": 62.3,
+    "top_scores": [
+      8.384151458740234,
+      -6.212449073791504,
+      -7.946322441101074
+    ]
+  },
+  {
+    "query": "Who acknowledges privacy requests?",
+    "relevant": [
+      "legal_privacy.txt"
+    ],
+    "baseline": [
+      "legal_privacy.txt",
+      "security_access.pdf"
+    ],
+    "reranked": [
+      "legal_privacy.txt",
+      "security_access.pdf"
+    ],
+    "baseline_ms": 145.5,
+    "rerank_ms": 59.6,
+    "top_scores": [
+      6.916619300842285,
+      -10.98792839050293
+    ]
+  },
+  {
+    "query": "Who approves discounts above fifteen percent?",
+    "relevant": [
+      "sales_discount.pdf"
+    ],
+    "baseline": [
+      "sales_discount.pdf",
+      "finance_budget.txt",
+      "security_incident.docx",
+      "procurement_purchase.docx",
+      "legal_contract.pdf",
+      "operations_stock.pdf"
+    ],
+    "reranked": [
+      "sales_discount.pdf",
+      "finance_budget.txt",
+      "procurement_purchase.docx",
+      "legal_contract.pdf",
+      "operations_stock.pdf",
+      "security_incident.docx"
+    ],
+    "baseline_ms": 231.15,
+    "rerank_ms": 106.78,
+    "top_scores": [
+      9.046621322631836,
+      -7.068329334259033,
+      -9.412421226501465
+    ]
+  },
+  {
+    "query": "When must sales opportunities be updated?",
+    "relevant": [
+      "sales_pipeline.docx"
+    ],
+    "baseline": [
+      "sales_pipeline.docx",
+      "finance_invoice.pdf",
+      "sales_renewal.txt",
+      "sales_discount.pdf",
+      "legal_retention.docx",
+      "legal_privacy.txt",
+      "procurement_delivery.txt",
+      "hr_recruiting.txt"
+    ],
+    "reranked": [
+      "sales_pipeline.docx",
+      "sales_renewal.txt",
+      "sales_discount.pdf",
+      "procurement_delivery.txt",
+      "finance_invoice.pdf",
+      "hr_recruiting.txt",
+      "legal_retention.docx",
+      "legal_privacy.txt"
+    ],
+    "baseline_ms": 204.69,
+    "rerank_ms": 120.38,
+    "top_scores": [
+      6.365458011627197,
+      -6.333474159240723,
+      -7.699949264526367
+    ]
+  },
+  {
+    "query": "When should account managers contact renewing customers?",
+    "relevant": [
+      "sales_renewal.txt"
+    ],
+    "baseline": [
+      "sales_renewal.txt",
+      "support_refund.txt"
+    ],
+    "reranked": [
+      "sales_renewal.txt",
+      "support_refund.txt"
+    ],
+    "baseline_ms": 217.2,
+    "rerank_ms": 57.36,
+    "top_scores": [
+      8.194122314453125,
+      -6.346732139587402
+    ]
+  },
+  {
+    "query": "What approvals are required for production deployment?",
+    "relevant": [
+      "engineering_deploy.pdf"
+    ],
+    "baseline": [
+      "engineering_deploy.pdf",
+      "facilities_access.txt",
+      "security_access.pdf",
+      "legal_retention.docx",
+      "procurement_supplier.pdf",
+      "sales_discount.pdf",
+      "support_refund.txt",
+      "finance_invoice.pdf"
+    ],
+    "reranked": [
+      "engineering_deploy.pdf",
+      "procurement_supplier.pdf",
+      "sales_discount.pdf",
+      "security_access.pdf",
+      "finance_invoice.pdf",
+      "support_refund.txt",
+      "legal_retention.docx",
+      "facilities_access.txt"
+    ],
+    "baseline_ms": 189.25,
+    "rerank_ms": 128.61,
+    "top_scores": [
+      8.361351013183594,
+      -5.370351791381836,
+      -5.398679733276367
+    ]
+  },
+  {
+    "query": "When are database recovery tests performed?",
+    "relevant": [
+      "engineering_backup.docx"
+    ],
+    "baseline": [
+      "engineering_backup.docx",
+      "facilities_access.txt"
+    ],
+    "reranked": [
+      "engineering_backup.docx",
+      "facilities_access.txt"
+    ],
+    "baseline_ms": 217.37,
+    "rerank_ms": 54.29,
+    "top_scores": [
+      6.921125411987305,
+      -10.861541748046875
+    ]
+  },
+  {
+    "query": "How many reviewers are required before merging code?",
+    "relevant": [
+      "engineering_review.txt"
+    ],
+    "baseline": [
+      "engineering_review.txt",
+      "engineering_deploy.pdf",
+      "facilities_access.txt",
+      "sales_renewal.txt",
+      "operations_quality.txt",
+      "procurement_supplier.pdf",
+      "sales_pipeline.docx",
+      "legal_contract.pdf",
+      "operations_shipping.docx"
+    ],
+    "reranked": [
+      "engineering_review.txt",
+      "legal_contract.pdf",
+      "engineering_deploy.pdf",
+      "sales_renewal.txt",
+      "procurement_supplier.pdf",
+      "operations_shipping.docx",
+      "operations_quality.txt",
+      "facilities_access.txt",
+      "sales_pipeline.docx"
+    ],
+    "baseline_ms": 207.73,
+    "rerank_ms": 130.79,
+    "top_scores": [
+      6.307015419006348,
+      -6.49892520904541,
+      -10.874696731567383
+    ]
+  },
+  {
+    "query": "What must visitors do on arrival?",
+    "relevant": [
+      "facilities_visitor.pdf"
+    ],
+    "baseline": [
+      "facilities_visitor.pdf",
+      "engineering_backup.docx",
+      "legal_retention.docx",
+      "finance_invoice.pdf",
+      "legal_privacy.txt",
+      "procurement_delivery.txt",
+      "hr_recruiting.txt"
+    ],
+    "reranked": [
+      "facilities_visitor.pdf",
+      "hr_recruiting.txt",
+      "legal_privacy.txt",
+      "procurement_delivery.txt",
+      "finance_invoice.pdf",
+      "legal_retention.docx",
+      "engineering_backup.docx"
+    ],
+    "baseline_ms": 210.38,
+    "rerank_ms": 101.04,
+    "top_scores": [
+      -0.3198015093803406,
+      -9.552875518798828,
+      -10.553203582763672
+    ]
+  },
+  {
+    "query": "Where should staff assemble during evacuation?",
+    "relevant": [
+      "facilities_fire.docx"
+    ],
+    "baseline": [
+      "facilities_fire.docx"
+    ],
+    "reranked": [
+      "facilities_fire.docx"
+    ],
+    "baseline_ms": 223.69,
+    "rerank_ms": 42.29,
+    "top_scores": [
+      3.7903716564178467
+    ]
+  },
+  {
+    "query": "When are departing employee access cards deactivated?",
+    "relevant": [
+      "facilities_access.txt"
+    ],
+    "baseline": [
+      "facilities_access.txt",
+      "security_access.pdf"
+    ],
+    "reranked": [
+      "facilities_access.txt",
+      "security_access.pdf"
+    ],
+    "baseline_ms": 215.89,
+    "rerank_ms": 68.91,
+    "top_scores": [
+      7.496391296386719,
+      -11.155522346496582
+    ]
+  },
+  {
+    "query": "What must new suppliers complete before approval?",
+    "relevant": [
+      "procurement_supplier.pdf"
+    ],
+    "baseline": [
+      "procurement_supplier.pdf",
+      "finance_invoice.pdf",
+      "procurement_delivery.txt",
+      "engineering_review.txt",
+      "legal_contract.pdf",
+      "sales_discount.pdf",
+      "hr_parental.docx",
+      "procurement_purchase.docx",
+      "engineering_deploy.pdf",
+      "legal_retention.docx",
+      "legal_privacy.txt",
+      "hr_recruiting.txt",
+      "sales_renewal.txt",
+      "operations_quality.txt",
+      "sales_pipeline.docx",
+      "operations_shipping.docx"
+    ],
+    "reranked": [
+      "procurement_supplier.pdf",
+      "finance_invoice.pdf",
+      "sales_discount.pdf",
+      "procurement_delivery.txt",
+      "engineering_deploy.pdf",
+      "procurement_purchase.docx",
+      "engineering_review.txt",
+      "legal_contract.pdf",
+      "legal_retention.docx",
+      "hr_parental.docx",
+      "legal_privacy.txt",
+      "hr_recruiting.txt",
+      "sales_renewal.txt",
+      "operations_quality.txt",
+      "sales_pipeline.docx",
+      "operations_shipping.docx"
+    ],
+    "baseline_ms": 221.88,
+    "rerank_ms": 147.35,
+    "top_scores": [
+      7.849641799926758,
+      -1.9736391305923462,
+      -5.460132122039795
+    ]
+  },
+  {
+    "query": "How many quotes are required for large purchases?",
+    "relevant": [
+      "procurement_purchase.docx"
+    ],
+    "baseline": [
+      "procurement_purchase.docx",
+      "support_refund.txt",
+      "facilities_access.txt",
+      "finance_invoice.pdf",
+      "legal_contract.pdf",
+      "legal_retention.docx",
+      "sales_discount.pdf"
+    ],
+    "reranked": [
+      "procurement_purchase.docx",
+      "finance_invoice.pdf",
+      "sales_discount.pdf",
+      "legal_contract.pdf",
+      "support_refund.txt",
+      "legal_retention.docx",
+      "facilities_access.txt"
+    ],
+    "baseline_ms": 216.98,
+    "rerank_ms": 119.01,
+    "top_scores": [
+      2.170994997024536,
+      -5.903946399688721,
+      -8.756340026855469
+    ]
+  },
+  {
+    "query": "When should delivery discrepancies be reported?",
+    "relevant": [
+      "procurement_delivery.txt"
+    ],
+    "baseline": [
+      "procurement_delivery.txt",
+      "operations_stock.pdf",
+      "support_refund.txt",
+      "finance_invoice.pdf",
+      "legal_retention.docx",
+      "legal_privacy.txt"
+    ],
+    "reranked": [
+      "procurement_delivery.txt",
+      "operations_stock.pdf",
+      "support_refund.txt",
+      "legal_privacy.txt",
+      "finance_invoice.pdf",
+      "legal_retention.docx"
+    ],
+    "baseline_ms": 210.94,
+    "rerank_ms": 99.86,
+    "top_scores": [
+      9.223365783691406,
+      -3.5832462310791016,
+      -5.629036903381348
+    ]
+  },
+  {
+    "query": "deep ocean coral spawning",
+    "relevant": [],
+    "baseline": [],
+    "reranked": [],
+    "baseline_ms": 130.94,
+    "rerank_ms": 0.02,
+    "top_scores": []
+  },
+  {
+    "query": "rocket engine satellite orbit",
+    "relevant": [],
+    "baseline": [],
+    "reranked": [],
+    "baseline_ms": 137.66,
+    "rerank_ms": 0.01,
+    "top_scores": []
+  },
+  {
+    "query": "sourdough bread baking",
+    "relevant": [],
+    "baseline": [],
+    "reranked": [],
+    "baseline_ms": 141.05,
+    "rerank_ms": 0.01,
+    "top_scores": []
+  },
+  {
+    "query": "zqxv 883 pjk",
+    "relevant": [],
+    "baseline": [],
+    "reranked": [],
+    "baseline_ms": 239.91,
+    "rerank_ms": 0.01,
+    "top_scores": []
+  },
+  {
+    "query": "history of medieval astronomy",
+    "relevant": [],
+    "baseline": [
+      "procurement_delivery.txt",
+      "hr_parental.docx",
+      "support_refund.txt",
+      "engineering_backup.docx"
+    ],
+    "reranked": [
+      "support_refund.txt",
+      "procurement_delivery.txt",
+      "hr_parental.docx",
+      "engineering_backup.docx"
+    ],
+    "baseline_ms": 162.34,
+    "rerank_ms": 94.64,
+    "top_scores": [
+      -11.050601959228516,
+      -11.0889310836792,
+      -11.11945629119873
+    ]
+  }
+]

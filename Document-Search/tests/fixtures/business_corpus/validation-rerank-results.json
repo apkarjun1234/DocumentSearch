@@ -1,0 +1,1043 @@
+[
+  {
+    "query": "How much paid time off can staff use yearly?",
+    "relevant": [
+      "hr_leave.pdf"
+    ],
+    "baseline": [
+      "hr_leave.pdf",
+      "facilities_fire.docx",
+      "hr_parental.docx"
+    ],
+    "reranked": [
+      "hr_leave.pdf",
+      "hr_parental.docx",
+      "facilities_fire.docx"
+    ],
+    "baseline_ms": 227.91,
+    "rerank_ms": 83.62,
+    "top_scores": [
+      2.561375141143799,
+      -8.599666595458984,
+      -10.159568786621094
+    ]
+  },
+  {
+    "query": "What is the paid leave allowance for adoption?",
+    "relevant": [
+      "hr_parental.docx"
+    ],
+    "baseline": [
+      "hr_parental.docx",
+      "hr_leave.pdf",
+      "operations_shipping.docx",
+      "legal_retention.docx",
+      "support_refund.txt",
+      "sales_pipeline.docx",
+      "sales_discount.pdf",
+      "engineering_review.txt",
+      "legal_privacy.txt",
+      "security_incident.docx",
+      "operations_stock.pdf",
+      "support_urgent.pdf",
+      "engineering_backup.docx",
+      "facilities_fire.docx"
+    ],
+    "reranked": [
+      "hr_parental.docx",
+      "hr_leave.pdf",
+      "legal_retention.docx",
+      "legal_privacy.txt",
+      "security_incident.docx",
+      "support_refund.txt",
+      "sales_discount.pdf",
+      "sales_pipeline.docx",
+      "operations_shipping.docx",
+      "engineering_review.txt",
+      "operations_stock.pdf",
+      "support_urgent.pdf",
+      "engineering_backup.docx",
+      "facilities_fire.docx"
+    ],
+    "baseline_ms": 217.43,
+    "rerank_ms": 152.51,
+    "top_scores": [
+      3.573495864868164,
+      -9.991279602050781,
+      -11.216967582702637
+    ]
+  },
+  {
+    "query": "What is the candidate response deadline?",
+    "relevant": [
+      "hr_recruiting.txt"
+    ],
+    "baseline": [
+      "support_urgent.pdf",
+      "operations_shipping.docx",
+      "hr_recruiting.txt",
+      "security_incident.docx",
+      "finance_invoice.pdf",
+      "support_normal.docx",
+      "sales_pipeline.docx",
+      "legal_retention.docx",
+      "sales_discount.pdf",
+      "engineering_review.txt",
+      "legal_privacy.txt",
+      "operations_stock.pdf",
+      "engineering_backup.docx",
+      "facilities_fire.docx"
+    ],
+    "reranked": [
+      "hr_recruiting.txt",
+      "support_normal.docx",
+      "support_urgent.pdf",
+      "security_incident.docx",
+      "finance_invoice.pdf",
+      "operations_shipping.docx",
+      "sales_pipeline.docx",
+      "sales_discount.pdf",
+      "legal_retention.docx",
+      "engineering_review.txt",
+      "legal_privacy.txt",
+      "operations_stock.pdf",
+      "engineering_backup.docx",
+      "facilities_fire.docx"
+    ],
+    "baseline_ms": 223.64,
+    "rerank_ms": 154.7,
+    "top_scores": [
+      1.2808306217193604,
+      -6.244750022888184,
+      -8.101531982421875
+    ]
+  },
+  {
+    "query": "When should vendors submit bills?",
+    "relevant": [
+      "finance_invoice.pdf"
+    ],
+    "baseline": [
+      "finance_expense.docx",
+      "finance_invoice.pdf",
+      "procurement_supplier.pdf",
+      "legal_contract.pdf",
+      "procurement_delivery.txt"
+    ],
+    "reranked": [
+      "finance_invoice.pdf",
+      "procurement_supplier.pdf",
+      "procurement_delivery.txt",
+      "finance_expense.docx",
+      "legal_contract.pdf"
+    ],
+    "baseline_ms": 216.94,
+    "rerank_ms": 84.85,
+    "top_scores": [
+      -1.248592734336853,
+      -3.489431381225586,
+      -6.047793388366699
+    ]
+  },
+  {
+    "query": "What evidence is needed for reimbursement?",
+    "relevant": [
+      "finance_expense.docx"
+    ],
+    "baseline": [
+      "operations_shipping.docx",
+      "legal_retention.docx",
+      "support_refund.txt"
+    ],
+    "reranked": [
+      "support_refund.txt",
+      "legal_retention.docx",
+      "operations_shipping.docx"
+    ],
+    "baseline_ms": 220.51,
+    "rerank_ms": 80.47,
+    "top_scores": [
+      -10.376094818115234,
+      -10.989340782165527,
+      -11.364261627197266
+    ]
+  },
+  {
+    "query": "What budget variance requires review?",
+    "relevant": [
+      "finance_budget.txt"
+    ],
+    "baseline": [
+      "finance_budget.txt",
+      "engineering_review.txt",
+      "security_access.pdf",
+      "legal_contract.pdf"
+    ],
+    "reranked": [
+      "finance_budget.txt",
+      "legal_contract.pdf",
+      "engineering_review.txt",
+      "security_access.pdf"
+    ],
+    "baseline_ms": 222.93,
+    "rerank_ms": 77.29,
+    "top_scores": [
+      4.70903205871582,
+      -5.369256973266602,
+      -8.584243774414062
+    ]
+  },
+  {
+    "query": "How do employees securely log in offsite?",
+    "relevant": [
+      "security_access.pdf"
+    ],
+    "baseline": [
+      "facilities_visitor.pdf",
+      "security_access.pdf",
+      "finance_expense.docx",
+      "hr_leave.pdf"
+    ],
+    "reranked": [
+      "finance_expense.docx",
+      "security_access.pdf",
+      "hr_leave.pdf",
+      "facilities_visitor.pdf"
+    ],
+    "baseline_ms": 277.52,
+    "rerank_ms": 105.33,
+    "top_scores": [
+      -10.172130584716797,
+      -10.991886138916016,
+      -11.146980285644531
+    ]
+  },
+  {
+    "query": "Who handles suspected malicious emails?",
+    "relevant": [
+      "security_incident.docx"
+    ],
+    "baseline": [
+      "security_incident.docx"
+    ],
+    "reranked": [
+      "security_incident.docx"
+    ],
+    "baseline_ms": 205.79,
+    "rerank_ms": 39.49,
+    "top_scores": [
+      -4.767134666442871
+    ]
+  },
+  {
+    "query": "What password rule applies to privileged accounts?",
+    "relevant": [
+      "security_password.txt"
+    ],
+    "baseline": [
+      "security_password.txt",
+      "engineering_review.txt",
+      "procurement_delivery.txt",
+      "security_incident.docx",
+      "hr_recruiting.txt",
+      "hr_leave.pdf"
+    ],
+    "reranked": [
+      "security_password.txt",
+      "security_incident.docx",
+      "procurement_delivery.txt",
+      "hr_recruiting.txt",
+      "engineering_review.txt",
+      "hr_leave.pdf"
+    ],
+    "baseline_ms": 219.81,
+    "rerank_ms": 105.32,
+    "top_scores": [
+      4.787474632263184,
+      -11.28077507019043,
+      -11.319087982177734
+    ]
+  },
+  {
+    "query": "What stock discrepancy triggers investigation?",
+    "relevant": [
+      "operations_stock.pdf"
+    ],
+    "baseline": [
+      "procurement_delivery.txt",
+      "operations_stock.pdf"
+    ],
+    "reranked": [
+      "operations_stock.pdf",
+      "procurement_delivery.txt"
+    ],
+    "baseline_ms": 190.22,
+    "rerank_ms": 64.2,
+    "top_scores": [
+      -3.943687915802002,
+      -5.121947288513184
+    ]
+  },
+  {
+    "query": "What is the shipping cutoff time?",
+    "relevant": [
+      "operations_shipping.docx"
+    ],
+    "baseline": [
+      "operations_shipping.docx",
+      "procurement_delivery.txt",
+      "finance_invoice.pdf",
+      "sales_pipeline.docx",
+      "legal_retention.docx",
+      "support_refund.txt",
+      "sales_discount.pdf",
+      "engineering_review.txt",
+      "legal_privacy.txt",
+      "security_incident.docx",
+      "operations_stock.pdf",
+      "support_urgent.pdf",
+      "engineering_backup.docx",
+      "facilities_fire.docx"
+    ],
+    "reranked": [
+      "operations_shipping.docx",
+      "procurement_delivery.txt",
+      "support_refund.txt",
+      "finance_invoice.pdf",
+      "legal_retention.docx",
+      "legal_privacy.txt",
+      "security_incident.docx",
+      "sales_pipeline.docx",
+      "sales_discount.pdf",
+      "engineering_review.txt",
+      "operations_stock.pdf",
+      "support_urgent.pdf",
+      "engineering_backup.docx",
+      "facilities_fire.docx"
+    ],
+    "baseline_ms": 179.94,
+    "rerank_ms": 139.04,
+    "top_scores": [
+      -4.497718334197998,
+      -5.903421401977539,
+      -6.76591157913208
+    ]
+  },
+  {
+    "query": "How are defective shipments documented?",
+    "relevant": [
+      "operations_quality.txt"
+    ],
+    "baseline": [
+      "operations_quality.txt",
+      "engineering_deploy.pdf",
+      "procurement_delivery.txt",
+      "facilities_access.txt",
+      "operations_stock.pdf",
+      "procurement_supplier.pdf"
+    ],
+    "reranked": [
+      "procurement_delivery.txt",
+      "engineering_deploy.pdf",
+      "operations_quality.txt",
+      "operations_stock.pdf",
+      "procurement_supplier.pdf",
+      "facilities_access.txt"
+    ],
+    "baseline_ms": 199.93,
+    "rerank_ms": 112.26,
+    "top_scores": [
+      -8.5816650390625,
+      -9.986856460571289,
+      -10.131643295288086
+    ]
+  },
+  {
+    "query": "How quickly does urgent customer support respond?",
+    "relevant": [
+      "support_urgent.pdf"
+    ],
+    "baseline": [
+      "support_normal.docx",
+      "support_urgent.pdf",
+      "support_refund.txt",
+      "hr_recruiting.txt",
+      "finance_invoice.pdf",
+      "procurement_delivery.txt",
+      "legal_privacy.txt",
+      "security_incident.docx",
+      "sales_renewal.txt"
+    ],
+    "reranked": [
+      "support_urgent.pdf",
+      "support_normal.docx",
+      "support_refund.txt",
+      "hr_recruiting.txt",
+      "legal_privacy.txt",
+      "security_incident.docx",
+      "procurement_delivery.txt",
+      "sales_renewal.txt",
+      "finance_invoice.pdf"
+    ],
+    "baseline_ms": 245.84,
+    "rerank_ms": 159.3,
+    "top_scores": [
+      5.194875240325928,
+      4.1123175621032715,
+      0.4509757161140442
+    ]
+  },
+  {
+    "query": "What is the normal support response target?",
+    "relevant": [
+      "support_normal.docx"
+    ],
+    "baseline": [
+      "support_urgent.pdf",
+      "support_normal.docx",
+      "operations_shipping.docx",
+      "security_incident.docx",
+      "support_refund.txt",
+      "sales_pipeline.docx",
+      "legal_retention.docx",
+      "sales_discount.pdf",
+      "engineering_review.txt",
+      "legal_privacy.txt",
+      "operations_stock.pdf",
+      "engineering_backup.docx",
+      "facilities_fire.docx"
+    ],
+    "reranked": [
+      "support_urgent.pdf",
+      "support_normal.docx",
+      "support_refund.txt",
+      "security_incident.docx",
+      "legal_privacy.txt",
+      "sales_discount.pdf",
+      "operations_shipping.docx",
+      "engineering_review.txt",
+      "legal_retention.docx",
+      "sales_pipeline.docx",
+      "operations_stock.pdf",
+      "engineering_backup.docx",
+      "facilities_fire.docx"
+    ],
+    "baseline_ms": 211.44,
+    "rerank_ms": 169.84,
+    "top_scores": [
+      -2.974778175354004,
+      -3.2639129161834717,
+      -10.753032684326172
+    ]
+  },
+  {
+    "query": "What is the unopened product return window?",
+    "relevant": [
+      "support_refund.txt"
+    ],
+    "baseline": [
+      "support_refund.txt",
+      "operations_shipping.docx",
+      "sales_pipeline.docx",
+      "legal_retention.docx",
+      "sales_discount.pdf",
+      "engineering_review.txt",
+      "legal_privacy.txt",
+      "security_incident.docx",
+      "operations_stock.pdf",
+      "support_urgent.pdf",
+      "engineering_backup.docx",
+      "facilities_fire.docx"
+    ],
+    "reranked": [
+      "support_refund.txt",
+      "operations_shipping.docx",
+      "support_urgent.pdf",
+      "legal_retention.docx",
+      "operations_stock.pdf",
+      "legal_privacy.txt",
+      "sales_discount.pdf",
+      "engineering_review.txt",
+      "sales_pipeline.docx",
+      "security_incident.docx",
+      "engineering_backup.docx",
+      "facilities_fire.docx"
+    ],
+    "baseline_ms": 248.02,
+    "rerank_ms": 161.95,
+    "top_scores": [
+      1.147608995437622,
+      -11.265369415283203,
+      -11.413155555725098
+    ]
+  },
+  {
+    "query": "What contract value requires counsel approval?",
+    "relevant": [
+      "legal_contract.pdf"
+    ],
+    "baseline": [
+      "legal_contract.pdf",
+      "sales_discount.pdf",
+      "security_access.pdf",
+      "legal_retention.docx"
+    ],
+    "reranked": [
+      "legal_contract.pdf",
+      "sales_discount.pdf",
+      "security_access.pdf",
+      "legal_retention.docx"
+    ],
+    "baseline_ms": 202.94,
+    "rerank_ms": 71.53,
+    "top_scores": [
+      2.561910629272461,
+      -6.969064235687256,
+      -10.757917404174805
+    ]
+  },
+  {
+    "query": "What is the agreement retention period?",
+    "relevant": [
+      "legal_retention.docx"
+    ],
+    "baseline": [
+      "legal_retention.docx",
+      "operations_shipping.docx",
+      "finance_invoice.pdf",
+      "sales_pipeline.docx",
+      "sales_discount.pdf",
+      "engineering_review.txt",
+      "legal_privacy.txt",
+      "security_incident.docx",
+      "operations_stock.pdf",
+      "support_urgent.pdf",
+      "engineering_backup.docx",
+      "facilities_fire.docx"
+    ],
+    "reranked": [
+      "legal_retention.docx",
+      "legal_privacy.txt",
+      "finance_invoice.pdf",
+      "support_urgent.pdf",
+      "operations_shipping.docx",
+      "sales_discount.pdf",
+      "operations_stock.pdf",
+      "sales_pipeline.docx",
+      "security_incident.docx",
+      "engineering_review.txt",
+      "engineering_backup.docx",
+      "facilities_fire.docx"
+    ],
+    "baseline_ms": 210.45,
+    "rerank_ms": 140.06,
+    "top_scores": [
+      4.367632865905762,
+      -10.10682487487793,
+      -10.680254936218262
+    ]
+  },
+  {
+    "query": "What is the deadline to acknowledge a data request?",
+    "relevant": [
+      "legal_privacy.txt"
+    ],
+    "baseline": [
+      "support_refund.txt",
+      "hr_recruiting.txt",
+      "procurement_delivery.txt",
+      "legal_privacy.txt",
+      "support_urgent.pdf",
+      "operations_shipping.docx",
+      "finance_invoice.pdf",
+      "engineering_review.txt",
+      "security_incident.docx",
+      "finance_expense.docx",
+      "facilities_fire.docx",
+      "engineering_deploy.pdf",
+      "security_password.txt",
+      "support_normal.docx",
+      "hr_leave.pdf",
+      "facilities_visitor.pdf",
+      "sales_pipeline.docx",
+      "legal_retention.docx",
+      "sales_discount.pdf",
+      "operations_stock.pdf",
+      "engineering_backup.docx"
+    ],
+    "reranked": [
+      "legal_privacy.txt",
+      "support_refund.txt",
+      "hr_recruiting.txt",
+      "procurement_delivery.txt",
+      "finance_invoice.pdf",
+      "finance_expense.docx",
+      "support_urgent.pdf",
+      "operations_shipping.docx",
+      "security_incident.docx",
+      "engineering_review.txt",
+      "facilities_fire.docx",
+      "engineering_deploy.pdf",
+      "security_password.txt",
+      "support_normal.docx",
+      "hr_leave.pdf",
+      "facilities_visitor.pdf",
+      "sales_pipeline.docx",
+      "legal_retention.docx",
+      "sales_discount.pdf",
+      "operations_stock.pdf",
+      "engineering_backup.docx"
+    ],
+    "baseline_ms": 242.1,
+    "rerank_ms": 152.75,
+    "top_scores": [
+      3.469102382659912,
+      -7.05202579498291,
+      -7.8483710289001465
+    ]
+  },
+  {
+    "query": "When is sales director approval required?",
+    "relevant": [
+      "sales_discount.pdf"
+    ],
+    "baseline": [
+      "sales_discount.pdf",
+      "finance_invoice.pdf",
+      "sales_pipeline.docx",
+      "operations_shipping.docx",
+      "engineering_deploy.pdf",
+      "sales_renewal.txt",
+      "procurement_supplier.pdf"
+    ],
+    "reranked": [
+      "sales_discount.pdf",
+      "sales_renewal.txt",
+      "engineering_deploy.pdf",
+      "procurement_supplier.pdf",
+      "sales_pipeline.docx",
+      "finance_invoice.pdf",
+      "operations_shipping.docx"
+    ],
+    "baseline_ms": 212.42,
+    "rerank_ms": 97.95,
+    "top_scores": [
+      3.445131778717041,
+      -5.616735458374023,
+      -6.48836612701416
+    ]
+  },
+  {
+    "query": "What is the weekly sales forecast deadline?",
+    "relevant": [
+      "sales_pipeline.docx"
+    ],
+    "baseline": [
+      "sales_pipeline.docx",
+      "sales_discount.pdf",
+      "finance_invoice.pdf",
+      "operations_shipping.docx",
+      "finance_budget.txt",
+      "sales_renewal.txt",
+      "legal_retention.docx",
+      "engineering_review.txt",
+      "legal_privacy.txt",
+      "security_incident.docx",
+      "operations_stock.pdf",
+      "support_urgent.pdf",
+      "engineering_backup.docx",
+      "facilities_fire.docx"
+    ],
+    "reranked": [
+      "sales_pipeline.docx",
+      "sales_renewal.txt",
+      "finance_budget.txt",
+      "finance_invoice.pdf",
+      "sales_discount.pdf",
+      "operations_shipping.docx",
+      "legal_privacy.txt",
+      "legal_retention.docx",
+      "security_incident.docx",
+      "engineering_review.txt",
+      "operations_stock.pdf",
+      "support_urgent.pdf",
+      "engineering_backup.docx",
+      "facilities_fire.docx"
+    ],
+    "baseline_ms": 196.63,
+    "rerank_ms": 135.49,
+    "top_scores": [
+      0.01075037568807602,
+      -7.817765235900879,
+      -8.329336166381836
+    ]
+  },
+  {
+    "query": "How early should renewal outreach begin?",
+    "relevant": [
+      "sales_renewal.txt"
+    ],
+    "baseline": [
+      "sales_renewal.txt"
+    ],
+    "reranked": [
+      "sales_renewal.txt"
+    ],
+    "baseline_ms": 206.65,
+    "rerank_ms": 37.95,
+    "top_scores": [
+      -2.8643274307250977
+    ]
+  },
+  {
+    "query": "What must accompany a release to production?",
+    "relevant": [
+      "engineering_deploy.pdf"
+    ],
+    "baseline": [
+      "engineering_deploy.pdf",
+      "procurement_delivery.txt",
+      "hr_recruiting.txt",
+      "legal_retention.docx",
+      "engineering_review.txt",
+      "finance_invoice.pdf",
+      "legal_privacy.txt",
+      "security_incident.docx",
+      "security_password.txt",
+      "support_normal.docx",
+      "hr_leave.pdf",
+      "facilities_visitor.pdf",
+      "support_refund.txt",
+      "facilities_fire.docx"
+    ],
+    "reranked": [
+      "engineering_deploy.pdf",
+      "procurement_delivery.txt",
+      "finance_invoice.pdf",
+      "legal_privacy.txt",
+      "hr_recruiting.txt",
+      "legal_retention.docx",
+      "engineering_review.txt",
+      "support_normal.docx",
+      "security_password.txt",
+      "security_incident.docx",
+      "hr_leave.pdf",
+      "facilities_visitor.pdf",
+      "support_refund.txt",
+      "facilities_fire.docx"
+    ],
+    "baseline_ms": 247.1,
+    "rerank_ms": 150.7,
+    "top_scores": [
+      -2.595170021057129,
+      -8.61671257019043,
+      -10.575767517089844
+    ]
+  },
+  {
+    "query": "How often are database backups created?",
+    "relevant": [
+      "engineering_backup.docx"
+    ],
+    "baseline": [
+      "engineering_backup.docx",
+      "facilities_access.txt"
+    ],
+    "reranked": [
+      "engineering_backup.docx",
+      "facilities_access.txt"
+    ],
+    "baseline_ms": 224.11,
+    "rerank_ms": 50.95,
+    "top_scores": [
+      2.4371838569641113,
+      -10.714287757873535
+    ]
+  },
+  {
+    "query": "Who must review a code change?",
+    "relevant": [
+      "engineering_review.txt"
+    ],
+    "baseline": [
+      "engineering_review.txt",
+      "legal_contract.pdf",
+      "finance_budget.txt",
+      "legal_retention.docx",
+      "finance_invoice.pdf",
+      "legal_privacy.txt",
+      "procurement_delivery.txt",
+      "engineering_deploy.pdf",
+      "hr_recruiting.txt",
+      "security_password.txt",
+      "support_normal.docx",
+      "facilities_visitor.pdf",
+      "support_refund.txt",
+      "facilities_fire.docx"
+    ],
+    "reranked": [
+      "engineering_review.txt",
+      "legal_contract.pdf",
+      "legal_privacy.txt",
+      "hr_recruiting.txt",
+      "procurement_delivery.txt",
+      "finance_budget.txt",
+      "finance_invoice.pdf",
+      "engineering_deploy.pdf",
+      "security_password.txt",
+      "legal_retention.docx",
+      "support_normal.docx",
+      "facilities_visitor.pdf",
+      "support_refund.txt",
+      "facilities_fire.docx"
+    ],
+    "baseline_ms": 228.61,
+    "rerank_ms": 131.64,
+    "top_scores": [
+      7.0528364181518555,
+      -5.40669059753418,
+      -8.67441177368164
+    ]
+  },
+  {
+    "query": "What identification must a visitor display?",
+    "relevant": [
+      "facilities_visitor.pdf"
+    ],
+    "baseline": [
+      "facilities_visitor.pdf",
+      "legal_retention.docx",
+      "finance_invoice.pdf",
+      "legal_privacy.txt",
+      "procurement_delivery.txt",
+      "engineering_deploy.pdf",
+      "hr_recruiting.txt",
+      "security_password.txt",
+      "support_normal.docx",
+      "support_refund.txt",
+      "facilities_fire.docx"
+    ],
+    "reranked": [
+      "facilities_visitor.pdf",
+      "legal_privacy.txt",
+      "security_password.txt",
+      "finance_invoice.pdf",
+      "hr_recruiting.txt",
+      "procurement_delivery.txt",
+      "legal_retention.docx",
+      "engineering_deploy.pdf",
+      "support_refund.txt",
+      "support_normal.docx",
+      "facilities_fire.docx"
+    ],
+    "baseline_ms": 201.03,
+    "rerank_ms": 144.25,
+    "top_scores": [
+      -1.8254725933074951,
+      -11.097946166992188,
+      -11.16109848022461
+    ]
+  },
+  {
+    "query": "How often are fire drills held?",
+    "relevant": [
+      "facilities_fire.docx"
+    ],
+    "baseline": [
+      "facilities_fire.docx",
+      "facilities_access.txt"
+    ],
+    "reranked": [
+      "facilities_fire.docx",
+      "facilities_access.txt"
+    ],
+    "baseline_ms": 223.25,
+    "rerank_ms": 70.08,
+    "top_scores": [
+      5.353317737579346,
+      -10.875667572021484
+    ]
+  },
+  {
+    "query": "How quickly is building access revoked after departure?",
+    "relevant": [
+      "facilities_access.txt"
+    ],
+    "baseline": [
+      "facilities_access.txt",
+      "operations_shipping.docx",
+      "legal_privacy.txt",
+      "security_access.pdf",
+      "legal_retention.docx",
+      "hr_recruiting.txt"
+    ],
+    "reranked": [
+      "facilities_access.txt",
+      "legal_privacy.txt",
+      "hr_recruiting.txt",
+      "legal_retention.docx",
+      "operations_shipping.docx",
+      "security_access.pdf"
+    ],
+    "baseline_ms": 254.1,
+    "rerank_ms": 121.4,
+    "top_scores": [
+      5.5640788078308105,
+      -6.759450912475586,
+      -8.629594802856445
+    ]
+  },
+  {
+    "query": "How are vendors screened before onboarding?",
+    "relevant": [
+      "procurement_supplier.pdf"
+    ],
+    "baseline": [
+      "procurement_supplier.pdf",
+      "operations_quality.txt",
+      "operations_shipping.docx",
+      "facilities_access.txt",
+      "sales_renewal.txt",
+      "finance_invoice.pdf",
+      "engineering_deploy.pdf",
+      "sales_pipeline.docx",
+      "legal_contract.pdf",
+      "engineering_review.txt"
+    ],
+    "reranked": [
+      "procurement_supplier.pdf",
+      "operations_shipping.docx",
+      "operations_quality.txt",
+      "finance_invoice.pdf",
+      "engineering_deploy.pdf",
+      "sales_renewal.txt",
+      "engineering_review.txt",
+      "legal_contract.pdf",
+      "facilities_access.txt",
+      "sales_pipeline.docx"
+    ],
+    "baseline_ms": 223.72,
+    "rerank_ms": 149.99,
+    "top_scores": [
+      -3.1533572673797607,
+      -9.814400672912598,
+      -10.424935340881348
+    ]
+  },
+  {
+    "query": "What purchase amount triggers competitive quotations?",
+    "relevant": [
+      "procurement_purchase.docx"
+    ],
+    "baseline": [
+      "procurement_purchase.docx",
+      "finance_invoice.pdf"
+    ],
+    "reranked": [
+      "procurement_purchase.docx",
+      "finance_invoice.pdf"
+    ],
+    "baseline_ms": 214.61,
+    "rerank_ms": 54.44,
+    "top_scores": [
+      4.934844017028809,
+      -10.210947036743164
+    ]
+  },
+  {
+    "query": "Who handles incorrect supplier deliveries?",
+    "relevant": [
+      "procurement_delivery.txt"
+    ],
+    "baseline": [
+      "finance_invoice.pdf",
+      "procurement_delivery.txt",
+      "procurement_purchase.docx",
+      "procurement_supplier.pdf",
+      "operations_shipping.docx"
+    ],
+    "reranked": [
+      "procurement_delivery.txt",
+      "finance_invoice.pdf",
+      "procurement_purchase.docx",
+      "procurement_supplier.pdf",
+      "operations_shipping.docx"
+    ],
+    "baseline_ms": 247.6,
+    "rerank_ms": 92.44,
+    "top_scores": [
+      -4.90931510925293,
+      -7.863556861877441,
+      -7.998470306396484
+    ]
+  },
+  {
+    "query": "jazz trumpet improvisation lessons",
+    "relevant": [],
+    "baseline": [],
+    "reranked": [],
+    "baseline_ms": 121.43,
+    "rerank_ms": 0.01,
+    "top_scores": []
+  },
+  {
+    "query": "planetary geology on mars",
+    "relevant": [],
+    "baseline": [
+      "engineering_backup.docx"
+    ],
+    "reranked": [
+      "engineering_backup.docx"
+    ],
+    "baseline_ms": 118.26,
+    "rerank_ms": 43.01,
+    "top_scores": [
+      -11.280200004577637
+    ]
+  },
+  {
+    "query": "wildflower garden irrigation",
+    "relevant": [],
+    "baseline": [],
+    "reranked": [],
+    "baseline_ms": 132.96,
+    "rerank_ms": 0.01,
+    "top_scores": []
+  },
+  {
+    "query": "wqtx 772 pzx",
+    "relevant": [],
+    "baseline": [],
+    "reranked": [],
+    "baseline_ms": 195.23,
+    "rerank_ms": 0.01,
+    "top_scores": []
+  },
+  {
+    "query": "repair a motorcycle engine",
+    "relevant": [],
+    "baseline": [
+      "engineering_deploy.pdf",
+      "security_password.txt",
+      "support_normal.docx",
+      "facilities_visitor.pdf",
+      "support_refund.txt",
+      "facilities_fire.docx"
+    ],
+    "reranked": [
+      "facilities_visitor.pdf",
+      "support_refund.txt",
+      "facilities_fire.docx",
+      "security_password.txt",
+      "support_normal.docx",
+      "engineering_deploy.pdf"
+    ],
+    "baseline_ms": 125.97,
+    "rerank_ms": 94.22,
+    "top_scores": [
+      -11.157915115356445,
+      -11.200571060180664,
+      -11.231819152832031
+    ]
+  }
+]

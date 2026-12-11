@@ -1,0 +1,757 @@
+[
+  {
+    "query": "annual paid time off allowance",
+    "relevant": [
+      "leave_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "keyword",
+    "actual": [
+      "backup_policy.txt",
+      "leave_policy.pdf"
+    ],
+    "rank": 2,
+    "ms": 28.56
+  },
+  {
+    "query": "carry over vacation days",
+    "relevant": [
+      "leave_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "keyword",
+    "actual": [
+      "leave_policy.pdf",
+      "travel_policy.pdf",
+      "backup_policy.txt"
+    ],
+    "rank": 1,
+    "ms": 19.57
+  },
+  {
+    "query": "4,500 hotel night limit",
+    "relevant": [
+      "travel_policy.pdf"
+    ],
+    "category": "identifier",
+    "mode": "keyword",
+    "actual": [
+      "travel_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 18.65
+  },
+  {
+    "query": "how long do I have to submit a travel receipt",
+    "relevant": [
+      "travel_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "keyword",
+    "actual": [
+      "support_sla.txt",
+      "leave_policy.pdf",
+      "travel_policy.pdf"
+    ],
+    "rank": 3,
+    "ms": 23.02
+  },
+  {
+    "query": "Maya Raman project owner",
+    "relevant": [
+      "project_atlas.docx"
+    ],
+    "category": "identifier",
+    "mode": "keyword",
+    "actual": [
+      "project_atlas.docx"
+    ],
+    "rank": 1,
+    "ms": 21.38
+  },
+  {
+    "query": "date for the Atlas launch",
+    "relevant": [
+      "project_atlas.docx"
+    ],
+    "category": "paraphrase",
+    "mode": "keyword",
+    "actual": [
+      "project_atlas.docx",
+      "backup_policy.txt",
+      "leave_policy.pdf",
+      "security_policy.docx",
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 22.35
+  },
+  {
+    "query": "14 characters password",
+    "relevant": [
+      "security_policy.docx"
+    ],
+    "category": "identifier",
+    "mode": "keyword",
+    "actual": [
+      "security_policy.docx"
+    ],
+    "rank": 1,
+    "ms": 20.34
+  },
+  {
+    "query": "two factor login for working remotely",
+    "relevant": [
+      "security_policy.docx"
+    ],
+    "category": "synonym",
+    "mode": "keyword",
+    "actual": [
+      "security_policy.docx",
+      "travel_policy.pdf",
+      "backup_policy.txt",
+      "project_atlas.docx",
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 32.01
+  },
+  {
+    "query": "backup_policy.txt",
+    "relevant": [
+      "backup_policy.txt"
+    ],
+    "category": "filename",
+    "mode": "keyword",
+    "actual": [
+      "backup_policy.txt"
+    ],
+    "rank": 1,
+    "ms": 17.59
+  },
+  {
+    "query": "how quickly must systems recover after a disaster",
+    "relevant": [
+      "backup_policy.txt"
+    ],
+    "category": "paraphrase",
+    "mode": "keyword",
+    "actual": [
+      "support_sla.txt",
+      "backup_policy.txt",
+      "security_policy.docx",
+      "travel_policy.pdf"
+    ],
+    "rank": 2,
+    "ms": 23.46
+  },
+  {
+    "query": "support_sla.txt",
+    "relevant": [
+      "support_sla.txt"
+    ],
+    "category": "filename",
+    "mode": "keyword",
+    "actual": [
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 18.65
+  },
+  {
+    "query": "round the clock incident support",
+    "relevant": [
+      "support_sla.txt"
+    ],
+    "category": "paraphrase",
+    "mode": "keyword",
+    "actual": [
+      "support_sla.txt",
+      "backup_policy.txt",
+      "project_atlas.docx",
+      "leave_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 21.33
+  },
+  {
+    "query": "company policy",
+    "relevant": [
+      "leave_policy.pdf",
+      "travel_policy.pdf",
+      "security_policy.docx",
+      "backup_policy.txt"
+    ],
+    "category": "ambiguous",
+    "mode": "keyword",
+    "actual": [
+      "travel_policy.pdf",
+      "backup_policy.txt",
+      "security_policy.docx",
+      "leave_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 24.18
+  },
+  {
+    "query": "baking artisan sourdough bread at home",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "keyword",
+    "actual": [
+      "travel_policy.pdf",
+      "security_policy.docx"
+    ],
+    "rank": null,
+    "ms": 21.09
+  },
+  {
+    "query": "where can I watch the baseball game",
+    "relevant": [],
+    "category": "common-words",
+    "mode": "keyword",
+    "actual": [
+      "backup_policy.txt",
+      "project_atlas.docx",
+      "leave_policy.pdf"
+    ],
+    "rank": null,
+    "ms": 20.38
+  },
+  {
+    "query": "steps for replacing a bicycle tyre",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "keyword",
+    "actual": [
+      "support_sla.txt",
+      "backup_policy.txt",
+      "project_atlas.docx",
+      "security_policy.docx"
+    ],
+    "rank": null,
+    "ms": 23.42
+  },
+  {
+    "query": "stars galaxies and gravitational waves",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "keyword",
+    "actual": [
+      "backup_policy.txt"
+    ],
+    "rank": null,
+    "ms": 20.66
+  },
+  {
+    "query": "qmwzxv 8821 tpkq",
+    "relevant": [],
+    "category": "random",
+    "mode": "keyword",
+    "actual": [],
+    "rank": null,
+    "ms": 17.41
+  },
+  {
+    "query": "vkqjz pzxm 7381",
+    "relevant": [],
+    "category": "random",
+    "mode": "keyword",
+    "actual": [],
+    "rank": null,
+    "ms": 17.76
+  },
+  {
+    "query": "annual paid time off allowance",
+    "relevant": [
+      "leave_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "semantic",
+    "actual": [
+      "leave_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 168.63
+  },
+  {
+    "query": "carry over vacation days",
+    "relevant": [
+      "leave_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "semantic",
+    "actual": [
+      "leave_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 128.62
+  },
+  {
+    "query": "4,500 hotel night limit",
+    "relevant": [
+      "travel_policy.pdf"
+    ],
+    "category": "identifier",
+    "mode": "semantic",
+    "actual": [
+      "travel_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 206.96
+  },
+  {
+    "query": "how long do I have to submit a travel receipt",
+    "relevant": [
+      "travel_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "semantic",
+    "actual": [
+      "travel_policy.pdf",
+      "security_policy.docx",
+      "backup_policy.txt",
+      "support_sla.txt",
+      "leave_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 218.88
+  },
+  {
+    "query": "Maya Raman project owner",
+    "relevant": [
+      "project_atlas.docx"
+    ],
+    "category": "identifier",
+    "mode": "semantic",
+    "actual": [
+      "project_atlas.docx"
+    ],
+    "rank": 1,
+    "ms": 116.95
+  },
+  {
+    "query": "date for the Atlas launch",
+    "relevant": [
+      "project_atlas.docx"
+    ],
+    "category": "paraphrase",
+    "mode": "semantic",
+    "actual": [
+      "project_atlas.docx"
+    ],
+    "rank": 1,
+    "ms": 138.27
+  },
+  {
+    "query": "14 characters password",
+    "relevant": [
+      "security_policy.docx"
+    ],
+    "category": "identifier",
+    "mode": "semantic",
+    "actual": [
+      "security_policy.docx"
+    ],
+    "rank": 1,
+    "ms": 120.98
+  },
+  {
+    "query": "two factor login for working remotely",
+    "relevant": [
+      "security_policy.docx"
+    ],
+    "category": "synonym",
+    "mode": "semantic",
+    "actual": [
+      "security_policy.docx"
+    ],
+    "rank": 1,
+    "ms": 207.76
+  },
+  {
+    "query": "backup_policy.txt",
+    "relevant": [
+      "backup_policy.txt"
+    ],
+    "category": "filename",
+    "mode": "semantic",
+    "actual": [
+      "backup_policy.txt"
+    ],
+    "rank": 1,
+    "ms": 207.2
+  },
+  {
+    "query": "how quickly must systems recover after a disaster",
+    "relevant": [
+      "backup_policy.txt"
+    ],
+    "category": "paraphrase",
+    "mode": "semantic",
+    "actual": [
+      "backup_policy.txt",
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 218.41
+  },
+  {
+    "query": "support_sla.txt",
+    "relevant": [
+      "support_sla.txt"
+    ],
+    "category": "filename",
+    "mode": "semantic",
+    "actual": [
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 203.1
+  },
+  {
+    "query": "round the clock incident support",
+    "relevant": [
+      "support_sla.txt"
+    ],
+    "category": "paraphrase",
+    "mode": "semantic",
+    "actual": [
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 128.99
+  },
+  {
+    "query": "company policy",
+    "relevant": [
+      "leave_policy.pdf",
+      "travel_policy.pdf",
+      "security_policy.docx",
+      "backup_policy.txt"
+    ],
+    "category": "ambiguous",
+    "mode": "semantic",
+    "actual": [],
+    "rank": null,
+    "ms": 129.95
+  },
+  {
+    "query": "baking artisan sourdough bread at home",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "semantic",
+    "actual": [],
+    "rank": null,
+    "ms": 219.08
+  },
+  {
+    "query": "where can I watch the baseball game",
+    "relevant": [],
+    "category": "common-words",
+    "mode": "semantic",
+    "actual": [],
+    "rank": null,
+    "ms": 197.25
+  },
+  {
+    "query": "steps for replacing a bicycle tyre",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "semantic",
+    "actual": [],
+    "rank": null,
+    "ms": 211.93
+  },
+  {
+    "query": "stars galaxies and gravitational waves",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "semantic",
+    "actual": [],
+    "rank": null,
+    "ms": 129.95
+  },
+  {
+    "query": "qmwzxv 8821 tpkq",
+    "relevant": [],
+    "category": "random",
+    "mode": "semantic",
+    "actual": [],
+    "rank": null,
+    "ms": 215.17
+  },
+  {
+    "query": "vkqjz pzxm 7381",
+    "relevant": [],
+    "category": "random",
+    "mode": "semantic",
+    "actual": [],
+    "rank": null,
+    "ms": 205.09
+  },
+  {
+    "query": "annual paid time off allowance",
+    "relevant": [
+      "leave_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "hybrid",
+    "actual": [
+      "leave_policy.pdf",
+      "backup_policy.txt"
+    ],
+    "rank": 1,
+    "ms": 126.51
+  },
+  {
+    "query": "carry over vacation days",
+    "relevant": [
+      "leave_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "hybrid",
+    "actual": [
+      "leave_policy.pdf",
+      "travel_policy.pdf",
+      "backup_policy.txt"
+    ],
+    "rank": 1,
+    "ms": 146.4
+  },
+  {
+    "query": "4,500 hotel night limit",
+    "relevant": [
+      "travel_policy.pdf"
+    ],
+    "category": "identifier",
+    "mode": "hybrid",
+    "actual": [
+      "travel_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 219.93
+  },
+  {
+    "query": "how long do I have to submit a travel receipt",
+    "relevant": [
+      "travel_policy.pdf"
+    ],
+    "category": "paraphrase",
+    "mode": "hybrid",
+    "actual": [
+      "travel_policy.pdf",
+      "support_sla.txt",
+      "leave_policy.pdf",
+      "security_policy.docx",
+      "backup_policy.txt"
+    ],
+    "rank": 1,
+    "ms": 219.64
+  },
+  {
+    "query": "Maya Raman project owner",
+    "relevant": [
+      "project_atlas.docx"
+    ],
+    "category": "identifier",
+    "mode": "hybrid",
+    "actual": [
+      "project_atlas.docx"
+    ],
+    "rank": 1,
+    "ms": 134.54
+  },
+  {
+    "query": "date for the Atlas launch",
+    "relevant": [
+      "project_atlas.docx"
+    ],
+    "category": "paraphrase",
+    "mode": "hybrid",
+    "actual": [
+      "project_atlas.docx",
+      "backup_policy.txt",
+      "leave_policy.pdf",
+      "security_policy.docx",
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 158.11
+  },
+  {
+    "query": "14 characters password",
+    "relevant": [
+      "security_policy.docx"
+    ],
+    "category": "identifier",
+    "mode": "hybrid",
+    "actual": [
+      "security_policy.docx"
+    ],
+    "rank": 1,
+    "ms": 131.95
+  },
+  {
+    "query": "two factor login for working remotely",
+    "relevant": [
+      "security_policy.docx"
+    ],
+    "category": "synonym",
+    "mode": "hybrid",
+    "actual": [
+      "security_policy.docx",
+      "travel_policy.pdf",
+      "backup_policy.txt",
+      "project_atlas.docx",
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 208.53
+  },
+  {
+    "query": "backup_policy.txt",
+    "relevant": [
+      "backup_policy.txt"
+    ],
+    "category": "filename",
+    "mode": "hybrid",
+    "actual": [
+      "backup_policy.txt"
+    ],
+    "rank": 1,
+    "ms": 209.34
+  },
+  {
+    "query": "how quickly must systems recover after a disaster",
+    "relevant": [
+      "backup_policy.txt"
+    ],
+    "category": "paraphrase",
+    "mode": "hybrid",
+    "actual": [
+      "backup_policy.txt",
+      "support_sla.txt",
+      "security_policy.docx",
+      "travel_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 219.12
+  },
+  {
+    "query": "support_sla.txt",
+    "relevant": [
+      "support_sla.txt"
+    ],
+    "category": "filename",
+    "mode": "hybrid",
+    "actual": [
+      "support_sla.txt"
+    ],
+    "rank": 1,
+    "ms": 219.35
+  },
+  {
+    "query": "round the clock incident support",
+    "relevant": [
+      "support_sla.txt"
+    ],
+    "category": "paraphrase",
+    "mode": "hybrid",
+    "actual": [
+      "support_sla.txt",
+      "backup_policy.txt",
+      "project_atlas.docx",
+      "leave_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 192.21
+  },
+  {
+    "query": "company policy",
+    "relevant": [
+      "leave_policy.pdf",
+      "travel_policy.pdf",
+      "security_policy.docx",
+      "backup_policy.txt"
+    ],
+    "category": "ambiguous",
+    "mode": "hybrid",
+    "actual": [
+      "travel_policy.pdf",
+      "backup_policy.txt",
+      "security_policy.docx",
+      "leave_policy.pdf"
+    ],
+    "rank": 1,
+    "ms": 137.4
+  },
+  {
+    "query": "baking artisan sourdough bread at home",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "hybrid",
+    "actual": [
+      "travel_policy.pdf",
+      "security_policy.docx"
+    ],
+    "rank": null,
+    "ms": 202.01
+  },
+  {
+    "query": "where can I watch the baseball game",
+    "relevant": [],
+    "category": "common-words",
+    "mode": "hybrid",
+    "actual": [
+      "backup_policy.txt",
+      "project_atlas.docx",
+      "leave_policy.pdf"
+    ],
+    "rank": null,
+    "ms": 208.46
+  },
+  {
+    "query": "steps for replacing a bicycle tyre",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "hybrid",
+    "actual": [
+      "support_sla.txt",
+      "backup_policy.txt",
+      "project_atlas.docx",
+      "security_policy.docx"
+    ],
+    "rank": null,
+    "ms": 219.62
+  },
+  {
+    "query": "stars galaxies and gravitational waves",
+    "relevant": [],
+    "category": "unrelated",
+    "mode": "hybrid",
+    "actual": [
+      "backup_policy.txt"
+    ],
+    "rank": null,
+    "ms": 148.77
+  },
+  {
+    "query": "qmwzxv 8821 tpkq",
+    "relevant": [],
+    "category": "random",
+    "mode": "hybrid",
+    "actual": [],
+    "rank": null,
+    "ms": 230.44
+  },
+  {
+    "query": "vkqjz pzxm 7381",
+    "relevant": [],
+    "category": "random",
+    "mode": "hybrid",
+    "actual": [],
+    "rank": null,
+    "ms": 233.0
+  }
+]

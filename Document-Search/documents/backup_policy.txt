@@ -1,0 +1,2 @@
+Disaster Recovery Policy
+Backups are retained for 35 days. The recovery time objective is 4 hours and the recovery point objective is 1 hour.

@@ -1,0 +1,54 @@
+﻿export type DocumentInfo = {
+  id: string
+  name: string
+  relative_path?: string | null
+  format: string
+  size: number
+  status: 'queued' | 'processing' | 'ready' | 'failed'
+  processing_stage?: 'extracting' | 'chunking' | 'embedding' | 'indexing' | null
+  error: string | null
+  created_at: string
+}
+
+export const SUPPORTED_EXTENSIONS = [
+  'pdf', 'docx', 'txt', 'xlsx', 'csv', 'md', 'markdown', 'json', 'html', 'htm', 'pptx', 'xml', 'tsv',
+] as const
+
+export const ACCEPTED_FILE_TYPES = SUPPORTED_EXTENSIONS.map((ext) => `.${ext}`).join(',')
+export const SUPPORTED_FORMAT_LABEL = 'PDF, DOCX, TXT, XLSX, CSV, MD, JSON, HTML, PPTX, XML, TSV'
+
+export function isSupportedFilename(name: string) {
+  const ext = name.toLowerCase().split('.').pop() ?? ''
+  return (SUPPORTED_EXTENSIONS as readonly string[]).includes(ext)
+}
+
+export class ApiError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message)
+  }
+}
+
+export const documentsUrl = '/api/v1/documents'
+
+export async function request<T>(url: string, options?: RequestInit): Promise<T> {
+  const response = await fetch(url, options)
+  if (!response.ok) {
+    const data = await response.json().catch(() => null)
+    const detail = data?.detail
+    const message = detail?.message ?? (typeof detail === 'string' && detail !== 'Not Found' ? detail : null)
+    throw new ApiError(
+      message ?? (response.status === 404 && url === '/api/v1/search'
+        ? 'Search endpoint is unavailable. Restart the backend to load the latest application code.'
+        : `Request failed (HTTP ${response.status}).`),
+      data?.detail?.code,
+    )
+  }
+  return (response.status === 204 ? undefined : await response.json()) as T
+}
+
+export function uploadDocument(file: File, relativePath?: string) {
+  const body = new FormData()
+  body.append('file', file)
+  if (relativePath) body.append('relative_path', relativePath)
+  return request<DocumentInfo>(documentsUrl, { method: 'POST', body })
+}
