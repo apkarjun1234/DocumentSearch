@@ -1,4 +1,4 @@
-import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Pagination, Paper, Stack, Typography } from '@mui/material'
+import { Box, Button, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Pagination, Paper, Stack, Typography } from '@mui/material'
 import { IconButton, Tooltip } from '@mui/material'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -14,6 +14,7 @@ const initialFilters: Filters = { query: '', mode: '', start_date: '', end_date:
 export function SearchHistory({ onRun, controlsTarget, refreshKey }: { onRun: (query: string, mode: SearchMode) => void; controlsTarget: HTMLElement | null; refreshKey: number }) {
   const showSnackbar = useSnackbar()
   const [filters, setFilters] = useState<Filters>(initialFilters)
+  const [filtersOpen, setFiltersOpen] = useState(true)
   const [appliedFilters, setAppliedFilters] = useState<Filters>(initialFilters)
   const searchTimer = useRef<number | undefined>(undefined)
   const [page, setPage] = useState(1)
@@ -98,7 +99,12 @@ export function SearchHistory({ onRun, controlsTarget, refreshKey }: { onRun: (q
         <Tooltip title="Clear history"><span><IconButton aria-label="Clear history" color="error" disabled={busy || (data?.total === 0 && !appliedFilters.query && !appliedFilters.mode && !appliedFilters.start_date && !appliedFilters.end_date)} onClick={() => setRemove('all')}><DocumentActionIcon name="clear" /></IconButton></span></Tooltip>
       </Stack>
       {controlsTarget && createPortal(<Paper className="workspace-card history-filters" component="form" variant="outlined" onSubmit={flushFilters} sx={{ p: { xs: 1.5, sm: 2 } }}>
-        <Typography variant="subtitle1" sx={{ mb: 2 }}>Filter search history</Typography>
+        <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
+          <Typography variant="subtitle1">Filter search history</Typography>
+          <Button size="small" onClick={() => setFiltersOpen(open => !open)} aria-expanded={filtersOpen} aria-controls="history-filters">{filtersOpen ? 'Hide filters' : 'Show filters'}</Button>
+        </Stack>
+        <Collapse in={filtersOpen}>
+        <Box id="history-filters" sx={{ pt: 2 }}>
         <Box sx={{ display: 'grid', gap: 1.5, alignItems: 'end', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))' }}>
           <LabeledInput fullWidth label="Filter queries" placeholder="Search previous queries" value={filters.query}
             onChange={event => setFilters({ ...filters, query: event.target.value })} />
@@ -109,6 +115,8 @@ export function SearchHistory({ onRun, controlsTarget, refreshKey }: { onRun: (q
           <LabeledInput fullWidth select label="Sort" value={filters.sort}
             onChange={event => setFilterValues({ sort: event.target.value })}><MenuItem value="newest">Newest</MenuItem><MenuItem value="oldest">Oldest</MenuItem></LabeledInput>
         </Box>
+        </Box>
+        </Collapse>
       </Paper>, controlsTarget)}
       {loading && !data && <Stack direction="row" spacing={1} alignItems="center" role="status"><CircularProgress size={20} /><Typography>Loading search history…</Typography></Stack>}
       {loading && data && <LinearProgress aria-label="Updating search history" />}

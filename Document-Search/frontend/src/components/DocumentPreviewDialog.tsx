@@ -22,7 +22,7 @@ export function DocumentPreviewHeader({ document, page }: { document: PreviewDoc
   </Stack>
 }
 
-export function DocumentPreviewFrame({ document, page }: { document: PreviewDocument; page?: number | null }) {
+export function DocumentPreviewFrame({ document, page, expanded = false }: { document: PreviewDocument; page?: number | null; expanded?: boolean }) {
   const [result, setResult] = useState<TextPreview | null>(null)
   const [attempt, setAttempt] = useState(0)
   const url = `/api/v1/documents/${document.id}/preview`
@@ -44,12 +44,12 @@ export function DocumentPreviewFrame({ document, page }: { document: PreviewDocu
 
   if (isPdf) return <Box className="preview-canvas" sx={{ p: { xs: 0.5, sm: 1 } }}>
     <Box component="iframe" title={`Preview of ${document.name}`} src={source}
-      sx={{ width: '100%', height: { xs: '52dvh', sm: '65dvh' }, minHeight: 260, border: 0, borderRadius: 1, display: 'block' }} />
+      sx={{ width: '100%', height: expanded ? { xs: '60dvh', md: '75dvh' } : { xs: '52dvh', sm: '65dvh' }, minHeight: 260, border: 0, borderRadius: 1, display: 'block' }} />
   </Box>
 
   const current = result?.id === document.id ? result : null
   return <Box className="preview-canvas" role="region" aria-label={`Preview of ${document.name}`}
-    tabIndex={0} sx={{ height: { xs: '52dvh', sm: '65dvh' }, minHeight: 260, overflow: 'auto', p: { xs: 1.5, sm: 3 } }}>
+    tabIndex={0} sx={{ height: expanded ? { xs: '60dvh', md: '75dvh' } : { xs: '52dvh', sm: '65dvh' }, minHeight: 260, overflow: 'auto', p: { xs: 1.5, sm: 3 } }}>
     {!current ? <Stack role="status" alignItems="center" justifyContent="center" spacing={1.5} sx={{ minHeight: 240 }}>
       <CircularProgress size={24} /><Typography color="text.secondary">Loading preview?</Typography>
     </Stack> : current.error ? <Stack role="alert" alignItems="center" justifyContent="center" spacing={1.5} sx={{ minHeight: 240 }}>

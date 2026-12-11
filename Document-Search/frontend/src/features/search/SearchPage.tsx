@@ -1,6 +1,6 @@
 import { apiFetch } from '../../services/apiFetch'
-import { Box, Button, Chip, CircularProgress, Container, IconButton, MenuItem, Paper, Stack, Tooltip, Typography } from '@mui/material'
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { Box, Button, Chip, CircularProgress, Collapse, Container, IconButton, MenuItem, Paper, Stack, Tooltip, Typography } from '@mui/material'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { ApiError, DOCUMENT_FORMAT_OPTIONS, request, type DocumentInfo } from '../documents/api'
 import { useSnackbar } from '../../components/snackbar/useSnackbar'
 import type { PreviewDocument } from '../../components/DocumentPreviewDialog'
@@ -45,11 +45,13 @@ function buildSearch(query: string, mode: SearchMode, documents: string[], forma
   }
 }
 
-export function SearchPage({ initialSearch, onPreview, onSearchComplete }: {
+export function SearchPage({ initialSearch, onPreview, onSearchComplete, preview }: {
   initialSearch: { query: string; mode: SearchMode } | null
   onPreview: (document: PreviewDocument, page: number | null) => void
   onSearchComplete: () => void
+  preview: ReactNode
 }) {
+  const [filtersOpen, setFiltersOpen] = useState(true)
   const showSnackbar = useSnackbar()
   const [query, setQuery] = useState(initialSearch?.query ?? '')
   const [availableDocuments, setAvailableDocuments] = useState<DocumentInfo[]>([])
@@ -228,7 +230,11 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete }: {
             onChange={event => setQuery(event.target.value)} />
           <Button type="submit" variant="contained" startIcon={<DocumentActionIcon name="search" />} disabled={loading || !query.trim() || modelStatus === 'loading' || modelStatus === 'failed' || rerankStatus === 'loading' || rerankStatus === 'failed'}>Search</Button>
         </Stack>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 2, mb: 1 }}>Narrow results to specific documents or formats.</Typography>
+        <Button size="small" onClick={() => setFiltersOpen(open => !open)} aria-expanded={filtersOpen} aria-controls="search-filters" sx={{ mt: 1 }}>
+          {filtersOpen ? 'Hide filters' : 'Show filters'}
+        </Button>
+        <Collapse in={filtersOpen}>
+        <Box id="search-filters">
         <Box sx={{ display: 'grid', gap: 1.5, alignItems: 'end', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
           <LabeledInput fullWidth select label="Documents" value={selectedDocuments}
             SelectProps={{
@@ -277,6 +283,8 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete }: {
           </LabeledInput>
           <Tooltip title="Clear filters"><Box component="span" sx={{ justifySelf: 'end', gridColumn: { sm: '-2 / -1' } }}><IconButton aria-label="Clear search filters" onClick={clearFilters} disabled={!filtersActive}><DocumentActionIcon name="clear" /></IconButton></Box></Tooltip>
         </Box>
+        </Box>
+        </Collapse>
       </Paper>
       {!!recent.length && <Paper className="workspace-card recent-searches" variant="outlined" sx={{ p: { xs: 1.5, sm: 2 } }}>
         <Typography variant="subtitle1">Recent searches</Typography>
@@ -287,30 +295,46 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete }: {
           }} />)}
         </Stack>
       </Paper>}
-      {(modelStatus === 'loading' || rerankStatus === 'loading') && modelStatus !== 'failed' && rerankStatus !== 'failed' && <Stack direction="row" spacing={1} alignItems="center" role="status"><CircularProgress size={18} /><Typography>Search is getting ready. Please wait.</Typography></Stack>}
+      {(modelStatus === 'loading' || rerankStatus === 'loading') && modelStatus !== 'failed' && rerankStatus !== 'failed' && <Stack direction="row" spacing={1} alignItems="center" justifyContent="center" role="status"><CircularProgress size={18} /><Typography color="text.secondary">Search is getting ready. Please wait.</Typography></Stack>}
       {(modelStatus === 'failed' || rerankStatus === 'failed') && <Typography color="error">Search is temporarily unavailable. Please try again later.</Typography>}
-      {loading && <Stack direction="row" spacing={1} alignItems="center" role="status"><CircularProgress size={20} /><Typography>Searching documents…</Typography></Stack>}
+      {loading && (response
+        ? <Stack direction="row" spacing={1.25} alignItems="center" justifyContent="center" role="status" sx={{ py: 1 }}><CircularProgress size={18} /><Typography color="text.secondary">Updating results…</Typography></Stack>
+        : <Paper className="workspace-card" variant="outlined" role="status" sx={{ minHeight: 220, display: 'grid', placeItems: 'center', p: 3 }}>
+          <Stack alignItems="center" spacing={1.5} textAlign="center">
+            <Box sx={{ display: 'grid', placeItems: 'center', width: 64, height: 64, borderRadius: '50%', bgcolor: 'action.hover' }}><CircularProgress size={30} thickness={3.5} /></Box>
+            <Box><Typography variant="subtitle1">Searching your documents</Typography><Typography variant="body2" color="text.secondary">Finding relevant passages…</Typography></Box>
+          </Stack>
+        </Paper>)}
       {response && <Typography color="text.secondary">{response.total} documents found in {Math.round(response.took_ms)} ms · Showing {response.results.length}</Typography>}
       {response?.total === 0 && !loading && <Paper className="workspace-card" variant="outlined" sx={{ p: { xs: 2, sm: 3 }, textAlign: 'center' }}><Typography variant="h6" gutterBottom>No matching passages found</Typography><Typography color="text.secondary">Try a different question or different words.</Typography></Paper>}
       {searchError && submitted && <Box><Tooltip title="Retry search"><IconButton aria-label="Retry search" onClick={() => void run(submitted, response ? response.page + 1 : 1)}><DocumentActionIcon name="retry" /></IconButton></Tooltip></Box>}
+      <Box sx={{ display: 'grid', gridTemplateColumns: preview ? { xs: 'minmax(0, 1fr)', md: 'minmax(0, 2fr) minmax(0, 3fr)' } : 'minmax(0, 1fr)', gap: 2, alignItems: 'start' }}>
       {!!response?.results.length && <Box role="region" aria-label="Search results" tabIndex={0}
-        sx={{ minHeight: 240, maxHeight: 'clamp(240px, 55dvh, 700px)', overflowY: 'auto', pr: 1 }}>
+        sx={{ minHeight: 240, maxHeight: preview ? { xs: '55dvh', md: 'calc(75dvh + 96px)' } : 'clamp(240px, 55dvh, 700px)', overflowY: 'auto', pr: 1, scrollPaddingTop: 1 }}>
         <Stack spacing={2}>
       {response?.results.map(result => <Paper key={result.document_id} className="workspace-card search-result" variant="outlined" sx={{ p: { xs: 1.5, sm: 2 } }}>
-        <Stack spacing={1.5}>
-          <Stack direction="row" spacing={1.5} alignItems="center" flexWrap="wrap" useFlexGap>
+        <Stack direction="row" spacing={1.5} alignItems="flex-start">
             <DocumentFormatBadge format={result.format} />
-            <Typography variant="h6" sx={{ overflowWrap: 'anywhere', minWidth: 0 }}>{result.title}</Typography>
+          <Stack spacing={1} sx={{ flex: 1, minWidth: 0 }}>
+          <Stack direction="row" spacing={1} alignItems="center" useFlexGap sx={{ minWidth: 0 }}>
+            <Typography variant="h6" title={result.title} noWrap sx={{ minWidth: 0 }}>{result.title}</Typography>
             <Chip size="small" variant="outlined" label={result.format.toUpperCase()} />
+            <Box sx={{ flex: 1 }} />
+            <Tooltip title="Download"><IconButton aria-label={`Download ${result.title}`} href={`/api/v1/documents/${result.document_id}/download`} download><DocumentActionIcon name="download" /></IconButton></Tooltip>
           </Stack>
           {result.chunks.map(chunk => <Box className="search-excerpt" key={chunk.chunk_id} sx={{ bgcolor: 'action.hover', borderRadius: 1, p: 2 }}>
             {chunk.page_start !== null && <Typography variant="body2" color="text.secondary">
               {chunk.page_end !== null && chunk.page_end !== chunk.page_start ? `Pages ${chunk.page_start}–${chunk.page_end}` : `Page ${chunk.page_start}`}
             </Typography>}
             <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><Highlight text={chunk.snippet} query={submitted?.query ?? ''} /></Typography>
-            <Tooltip title="Preview passage"><IconButton aria-label="Preview passage" onClick={() => onPreview({ id: result.document_id, name: result.title, format: result.format }, chunk.page_start)}><DocumentActionIcon name="preview" /></IconButton></Tooltip>
+            <Button size="small" startIcon={<DocumentActionIcon name="preview" />} onClick={event => {
+              const card = event.currentTarget.closest('.search-result')
+              const region = event.currentTarget.closest('[aria-label="Search results"]')
+              if (card && region) region.scrollTop += card.getBoundingClientRect().top - region.getBoundingClientRect().top
+              onPreview({ id: result.document_id, name: result.title, format: result.format }, chunk.page_start)
+            }}>View</Button>
           </Box>)}
-          <Tooltip title="Download"><IconButton aria-label="Download" href={`/api/v1/documents/${result.document_id}/download`} download sx={{ alignSelf: 'flex-start' }}><DocumentActionIcon name="download" /></IconButton></Tooltip>
+          </Stack>
         </Stack>
       </Paper>)}
       {hasMore && !searchError && <Box ref={sentinel} sx={{ textAlign: 'center' }}>
@@ -318,6 +342,8 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete }: {
       </Box>}
         </Stack>
       </Box>}
+      {preview}
+      </Box>
     </Stack>
   </Container>
 }

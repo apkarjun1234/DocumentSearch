@@ -54,24 +54,18 @@ export function SearchWorkspace() {
       <Tab id="history-tab" aria-controls="history-panel" value="history" label="Search history" />
     </Tabs>
     <Box role="tabpanel" id="search-panel" aria-labelledby="search-tab" hidden={tab !== 'search'} sx={{ minWidth: 0 }}>
-      <Box className={preview ? 'grid grid-cols-1 items-start gap-4 md:grid-cols-2' : undefined}>
-        <Box sx={{ minWidth: 0 }}>
           <SearchPage key={selectedSearch?.token ?? 'search'} initialSearch={selectedSearch}
-            onPreview={(document, page) => setPreview({ document, page })} onSearchComplete={searchComplete} />
-        </Box>
-        {preview && <Box ref={panel} tabIndex={-1} sx={{ minWidth: 0 }}>
+            onPreview={(document, page) => setPreview({ document, page })} onSearchComplete={searchComplete}
+            preview={preview && <Box ref={panel} tabIndex={-1} sx={{ minWidth: 0 }}>
           <Paper className="workspace-card" component="section" variant="outlined" aria-label="Document preview" sx={{ overflow: 'hidden' }}>
             <Stack direction="row" spacing={1.5} alignItems="center" sx={{ p: 2 }}>
               <Box sx={{ minWidth: 0, flex: 1 }}><DocumentPreviewHeader document={preview.document} page={preview.page} /></Box>
+              <Tooltip title="Download"><IconButton aria-label="Download previewed document" href={`/api/v1/documents/${preview.document.id}/download`} download><DocumentActionIcon name="download" /></IconButton></Tooltip>
               <Tooltip title="Close preview"><IconButton aria-label="Close preview" onClick={() => setPreview(null)}><DocumentActionIcon name="back" /></IconButton></Tooltip>
             </Stack>
-            <DocumentPreviewFrame document={preview.document} page={preview.page} />
-            <Stack direction="row" justifyContent="flex-end" sx={{ p: 2 }}>
-              <Tooltip title="Download"><IconButton aria-label="Download" href={`/api/v1/documents/${preview.document.id}/download`} download><DocumentActionIcon name="download" /></IconButton></Tooltip>
-            </Stack>
+            <DocumentPreviewFrame document={preview.document} page={preview.page} expanded />
           </Paper>
-        </Box>}
-      </Box>
+        </Box>} />
     </Box>
     <Box role="tabpanel" id="history-panel" aria-labelledby="history-tab" hidden={tab !== 'history'} sx={{ minWidth: 0 }}>
       <Stack spacing={2}>

@@ -7,6 +7,7 @@ import { SearchWorkspace } from './features/search/SearchWorkspace'
 
 type Route = '/dashboard' | '/documents' | '/search'
 type CurrentRoute = Route | 'not-found'
+const navigationStorageKey = 'docuvault.navigation.collapsed'
 const links: { route: Route; label: string; icon: 'dashboard' | 'documents' | 'search' }[] = [
   { route: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
   { route: '/documents', label: 'Documents', icon: 'documents' },
@@ -31,8 +32,13 @@ function currentRoute(): CurrentRoute {
 export function App() {
   const desktop = useMediaQuery(useTheme().breakpoints.up('md'))
   const [route, setRoute] = useState<CurrentRoute>(currentRoute)
-  const [collapsed, setCollapsed] = useState(false)
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return window.localStorage.getItem(navigationStorageKey) === 'true' } catch { return false }
+  })
   const [drawerOpen, setDrawerOpen] = useState(false)
+  useEffect(() => {
+    try { window.localStorage.setItem(navigationStorageKey, String(collapsed)) } catch { /* Navigation remains usable when storage is unavailable. */ }
+  }, [collapsed])
   useEffect(() => {
     const syncRoute = () => {
       if (window.location.pathname === '/') window.history.replaceState(null, '', `/dashboard${window.location.search}${window.location.hash}`)
@@ -63,8 +69,8 @@ export function App() {
       </Tooltip>
     </Stack>
     <List className="workspace-nav-list" disablePadding sx={{ mt: 0.5 }}>
-      {links.map(item => <Tooltip key={item.route} title={compact ? item.label : ''} placement="right"><ListItemButton component="a" href={item.route} selected={route === item.route} aria-label={item.label} aria-current={route === item.route ? 'page' : undefined} onClick={(event: MouseEvent<HTMLAnchorElement>) => follow(event, item.route)} sx={{ borderRadius: 2, mb: 0.5, minHeight: 44, justifyContent: 'flex-start', overflow: 'hidden', px: 1.5, '&.Mui-selected': { bgcolor: 'background.paper', color: 'primary.main', boxShadow: '0 3px 16px rgba(0, 76, 34, 0.08)' } }}>
-        <ListItemIcon sx={{ minWidth: 24, width: 24, flexShrink: 0, color: 'inherit' }}><NavigationIcon name={item.icon} /></ListItemIcon>
+      {links.map(item => <Tooltip key={item.route} title={compact ? item.label : ''} placement="right"><ListItemButton component="a" href={item.route} selected={route === item.route} aria-label={item.label} aria-current={route === item.route ? 'page' : undefined} onClick={(event: MouseEvent<HTMLAnchorElement>) => follow(event, item.route)} sx={{ borderRadius: compact ? '50%' : 2, width: compact ? 44 : '100%', height: 44, mx: compact ? 'auto' : 0, mb: 0.5, minHeight: 44, justifyContent: compact ? 'center' : 'flex-start', overflow: 'hidden', px: compact ? 0 : 1.5, '&.Mui-selected': { bgcolor: 'background.paper', color: 'primary.main', boxShadow: '0 3px 16px rgba(0, 76, 34, 0.08)' } }}>
+        <ListItemIcon sx={{ minWidth: 20, width: 20, flexShrink: 0, color: 'inherit' }}><NavigationIcon name={item.icon} /></ListItemIcon>
         <ListItemText aria-hidden={compact} primary={item.label} primaryTypographyProps={{ fontWeight: route === item.route ? 700 : 500, noWrap: true }} sx={{ flex: '0 0 auto', overflow: 'hidden', maxWidth: compact ? 0 : 150, opacity: compact ? 0 : 1, ml: compact ? 0 : 1.75, transition: 'max-width 220ms ease, opacity 150ms ease, margin 220ms ease' }} />
       </ListItemButton></Tooltip>)}
     </List>
