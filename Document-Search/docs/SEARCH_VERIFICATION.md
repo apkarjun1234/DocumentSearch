@@ -1,15 +1,36 @@
 # Phase 4 search verification
 
+## Thirty-document reranker evaluation (2026-12-10)
+
+The [business corpus](../tests/fixtures/business_corpus/) contains 30 synthetic documents: ten PDF, ten DOCX, and ten TXT, covering ten business domains. Each of the separate `calibration.json` and `validation.json` files contains 30 positive questions and five unrelated or random queries. Questions differ between the sets but refer to the same documents; each has one designated relevant file. [Calibration results](../tests/fixtures/business_corpus/calibration-rerank-results.json) and [validation results](../tests/fixtures/business_corpus/validation-rerank-results.json) retain the full rankings and per-query timings.
+
+The offline experiment extracted text from those files, generated actual BGE vectors, indexed them in a temporary OpenSearch index, applied BM25, cosine retrieval and the existing semantic threshold, fused with RRF, and reranked the first ten chunks with `cross-encoder/ms-marco-MiniLM-L6-v2`. The temporary index was deleted. This experiment exercised actual models and OpenSearch, but was an isolated retrieval harness rather than a full ingestion/API end-to-end test. Each fixture produced one experimental chunk.
+
+To repeat it from `backend/`, with OpenSearch running, run `uv run --locked python -c "import runpy; runpy.run_path('../tests/evaluate_reranking.py', run_name='__main__')"`. The script uses the configured OpenSearch URL, creates and removes a temporary index, and writes new results into a unique ignored `data/` directory. The first run can download the pinned models and may be slow on CPU.
+
+| Dataset and mode | Top-1 / 30 | Top-3 / 30 | Recall / 30 | Negative queries empty / 5 | Irrelevant / returned | Median latency |
+|---|---:|---:|---:|---:|---:|---:|
+| Calibration, RRF | 30 | 30 | 30 | 4 | 163/193 | 212.3 ms |
+| Calibration, reranked | 30 | 30 | 30 | 4 | 163/193 | 310.0 ms |
+| Validation, RRF | 21 | 28 | 29 | 3 | 213/242 | 216.9 ms |
+| Validation, reranked | 26 | 29 | 29 | 3 | 213/242 | 312.2 ms |
+
+Precision@3 was 0.267 without and 0.276 with reranking on validation; Precision@5 was 0.166 for both, macro-averaged across positive and negative queries with unfilled slots counted as nonrelevant. Reranking improved rank but did not remove results, so the irrelevant-result rate and negative rejection did not improve. Some query/document labels may treat partially relevant results as irrelevant. These synthetic examples are too small to establish general quality. No cross-encoder filtering threshold was adopted: negatives and valid paraphrases had overlapping scores.
+
+Optional bounded reranking was implemented for Hybrid search, disabled by default via `SEARCH_RERANK_ENABLED`; no paid service is used. Startup initializes the enabled reranker and BGE in background threads and exposes their statuses via the health API. A live check observed `loading`, Keyword HTTP 200 and Semantic HTTP 503 during model initialization. With reranking temporarily enabled, both models subsequently reported Ready and Keyword, Semantic and Hybrid requests for `P1` returned HTTP 200 with `support_sla.txt` first. The backend was then restarted with reranking disabled; Vite-proxied health and Keyword search returned HTTP 200 while BGE was loading. An isolated OpenSearch test with 231 chunks verified two chunks grouped under one Ready document, distinct pagination results, and exclusion when one document changed to Failed between retrieval and final PostgreSQL-status checking. Its query encoder was substituted with a real stored vector. Temporary index cleanup passed.
+
+Ruff, 48 backend tests, frontend ESLint, TypeScript and the Vite production build passed. Vite reported its existing bundle-size warning. The user has since reported that the five searches listed in the checklist work in the browser and that preview and download work. Other browser checks remain **NOT VERIFIED**. Phase 4 remains in progress. Search precision, negative rejection and reranker performance with larger documents require further review.
+
 ## Manual browser checklist for this milestone
 
-These checks are **NOT VERIFIED** until performed by the user. Start the services using README instructions and open `http://127.0.0.1:5173`. The first three checks use the existing sample documents `support_sla.txt`, `leave_policy.pdf`, and `security_policy.docx`; upload them from the repository's `documents` directory if they are not already in the library, then wait for Ready. Existing identical files will be skipped.
+The user previously reported five searches, preview and download working with the mode selector. The page now uses Hybrid automatically, so the current UI needs a new manual check. Start the services using README instructions and open `http://127.0.0.1:5173`. Upload `support_sla.txt`, `leave_policy.pdf`, `security_policy.docx`, and `backup_policy.txt` from `documents` if needed and wait for Ready. Existing identical files will be skipped.
 
-1. Open Search. Leave the query blank: the Search button should be disabled. While the model status is Loading, select Keyword and search `P1`: `support_sla.txt` should appear. Semantic and Hybrid show model loading; once Ready, select each and search `P1` again.
-2. In Keyword mode search `"recovery time objective"`: `backup_policy.txt` should appear if uploaded. Search `zzzxqvnonexistentterm`: the page should show “No matching passages found.”
-3. In Hybrid mode search `How many days off can staff take each year?`: `leave_policy.pdf` should be among the relevant results. Check its snippet and page 1 reference. Click Preview passage and confirm the PDF and page; close it, click Download, and confirm the downloaded PDF opens.
-4. In Keyword mode search `MULTI-FACTOR AUTHENTICATION`: `security_policy.docx` should appear. Preview its extracted text and download the original DOCX. Confirm the search mode and query controls work at a narrow browser width.
-5. To test pagination, optionally upload the 30 synthetic files under `tests/fixtures/business_corpus` and wait until Ready. Search `within` in Keyword mode; if more than ten documents are returned, navigate to page two and back and confirm distinct document results and stable totals. If fewer than eleven match, use another term present in at least eleven Ready documents; otherwise record pagination as not verified.
-6. With no documents processing, stop OpenSearch using `docker compose stop opensearch`, submit a Keyword query, and confirm the error snackbar. Restore it using `docker compose up -d --wait opensearch`, then submit `P1` again without restarting FastAPI; the result should return. Record browser version, viewport, observed behavior and any failures.
+1. Open Search. Confirm there is no mode selector, the Search button is disabled for an empty query, and model loading is shown until search is ready.
+2. Search `P1`, `"recovery time objective"`, and `MULTI-FACTOR AUTHENTICATION`: the corresponding support, backup, and security documents should appear. Search `zzzxqvnonexistentterm`; inspect the empty state or record any irrelevant results.
+3. Search `How many days off can staff take each year?`: `leave_policy.pdf` should appear. Check its snippet, page reference, preview and download. Preview and download the security DOCX as well.
+4. To test scrolling, optionally upload the 30 synthetic files under `tests/fixtures/business_corpus` and wait until Ready. Search `the`, scroll to the end, and check more results load without duplicate documents. Once all results have loaded, confirm scrolling does not issue further search requests. Check the document library similarly.
+5. With no documents processing, stop OpenSearch using `docker compose stop opensearch`, submit a query, and confirm the error snackbar and retry control. Restore it using `docker compose up -d --wait opensearch`, then retry without restarting FastAPI. Record browser version, viewport, observed behavior and failures.
+6. For optional reranking, set `SEARCH_RERANK_ENABLED=true` in the ignored root `.env` and restart FastAPI. Confirm the model and reranker reach Ready, then search `How early should renewal outreach begin?`: if the synthetic corpus is indexed, `sales_renewal.txt` should appear. Revert the setting and restart if reranking is not desired.
 
 ## Follow-up independent queries and recovery (2026-12-10)
 

@@ -36,23 +36,17 @@ _model_lock = Lock()
 
 @cache
 def _load_embedding_model() -> SentenceTransformer:
-    from huggingface_hub import snapshot_download
-    from huggingface_hub.errors import LocalEntryNotFoundError
     from sentence_transformers import SentenceTransformer
 
     try:
-        model_path = snapshot_download(
-            MODEL_ID, revision=MODEL_REVISION, local_files_only=True
+        return SentenceTransformer(
+            MODEL_ID, revision=MODEL_REVISION, device="cpu",
+            trust_remote_code=False, local_files_only=True,
         )
-    except LocalEntryNotFoundError:
-        model_path = MODEL_ID
-    return SentenceTransformer(
-        model_path,
-        revision=MODEL_REVISION if model_path == MODEL_ID else None,
-        device="cpu",
-        trust_remote_code=False,
-        local_files_only=model_path != MODEL_ID,
-    )
+    except OSError:
+        return SentenceTransformer(
+            MODEL_ID, revision=MODEL_REVISION, device="cpu", trust_remote_code=False,
+        )
 
 
 def embedding_model() -> SentenceTransformer:

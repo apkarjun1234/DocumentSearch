@@ -1,4 +1,6 @@
-﻿export type DocumentInfo = {
+import { apiFetch } from '../../services/apiFetch'
+
+export type DocumentInfo = {
   id: string
   name: string
   relative_path?: string | null
@@ -17,6 +19,20 @@ export const SUPPORTED_EXTENSIONS = [
 export const ACCEPTED_FILE_TYPES = SUPPORTED_EXTENSIONS.map((ext) => `.${ext}`).join(',')
 export const SUPPORTED_FORMAT_LABEL = 'PDF, DOCX, TXT, XLSX, CSV, MD, JSON, HTML, PPTX, XML, TSV'
 
+export const DOCUMENT_STATUS_OPTIONS = ['queued', 'processing', 'ready', 'failed'] as const
+export const DOCUMENT_FORMAT_OPTIONS = ['pdf', 'docx', 'txt', 'xlsx', 'csv', 'md', 'json', 'html', 'pptx', 'xml', 'tsv'] as const
+
+export type DocumentListFilters = { search: string; status: string[]; formats: string[] }
+export const EMPTY_DOCUMENT_FILTERS: DocumentListFilters = { search: '', status: [], formats: [] }
+
+export function documentPageUrl(filters: DocumentListFilters, offset: number, limit: number) {
+  const params = new URLSearchParams({ offset: String(offset), limit: String(limit) })
+  if (filters.search.trim()) params.set('search', filters.search.trim())
+  for (const status of filters.status) params.append('status', status)
+  for (const format of filters.formats) params.append('formats', format)
+  return `${documentsUrl}/paged?${params}`
+}
+
 export function isSupportedFilename(name: string) {
   const ext = name.toLowerCase().split('.').pop() ?? ''
   return (SUPPORTED_EXTENSIONS as readonly string[]).includes(ext)
@@ -31,7 +47,7 @@ export class ApiError extends Error {
 export const documentsUrl = '/api/v1/documents'
 
 export async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(url, options)
+  const response = await apiFetch(url, options)
   if (!response.ok) {
     const data = await response.json().catch(() => null)
     const detail = data?.detail

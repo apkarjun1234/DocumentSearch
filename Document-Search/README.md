@@ -1,8 +1,8 @@
 # Intelligent Document Search
 
-A local, single-user MVP for finding passages in English-language documents. The document library supports PDF, DOCX, TXT, XLSX, CSV, MD/Markdown, JSON, HTML/HTM, PPTX, XML, and TSV. Hybrid search is under verification; search history is planned.
+A local, single-user MVP for finding passages in English-language documents. The document library supports PDF, DOCX, TXT, XLSX, CSV, MD/Markdown, JSON, HTML/HTM, PPTX, XML, and TSV. Hybrid search and search history are under verification.
 
-The worker validates uploads, extracts text, prepares previews, and indexes passages with source locations. The Search tab provides keyword, semantic, and hybrid retrieval. See the [verification record](docs/PROGRESS.md) for phase status.
+The worker validates uploads, extracts text, prepares previews, and indexes passages with source locations. The Search page uses hybrid retrieval, and the history page manages previous searches. See the [verification record](docs/PROGRESS.md) for phase status.
 
 - [Project requirements](docs/PROJECT.md)
 - [Architecture and API](docs/ARCHITECTURE.md)
@@ -45,7 +45,7 @@ npm ci
 npm run dev
 ```
 
-Open the [document library](http://127.0.0.1:5173). Select **Service status** to check the local dependencies. Vite proxies `/api` requests to FastAPI. The backend and frontend commands install from `backend/uv.lock` and `frontend/package-lock.json` respectively.
+Open the [dashboard](http://127.0.0.1:5173/dashboard) to check local services and workspace totals. The navigation links use `/dashboard`, `/documents`, and `/search`; Vite serves the app on direct visits and refreshes. Desktop navigation can be collapsed, while smaller screens use a drawer. A production static server must also serve the app entry point for these routes. Vite proxies `/api` requests to FastAPI. The backend and frontend commands install from `backend/uv.lock` and `frontend/package-lock.json` respectively.
 
 ## Manage documents
 
@@ -54,6 +54,7 @@ Open the [document library](http://127.0.0.1:5173). Select **Service status** to
 - The folder-relative filename can appear beneath the document name. It is stored in PostgreSQL as metadata and is never used as a disk path. Stored originals receive generated filenames. Importing leaves the source files intact.
 - `DOCUMENT_STORAGE_DIR` defaults to `data/documents` and must be dedicated to the application. `DOCUMENT_MAX_BYTES` defaults to 25 MiB per file. Relative paths resolve from the repository root. Back up PostgreSQL and managed storage together. Format validation is centralized in backend/frontend shared format lists (`backend/app/documents/formats.py`, `frontend/src/features/documents/api.ts`).
 - Preview Ready PDFs inline or view extracted text for DOCX and TXT. **Download** returns the stored original. **Delete** hides the document immediately and schedules removal of its index entries, managed files, and metadata.
+- The document library and search results load more items as you approach the end of the list. A **Load more** icon provides a keyboard-accessible fallback with a tooltip and accessible name. Failed page requests offer a retry; page requests stop after the last page. Queued and processing documents continue to receive status updates separately.
 
 Run a single FastAPI instance with one worker. Processing state is durable in PostgreSQL and interrupted work is requeued on restart. The first ingestion may download the Docling layout models and the BGE embedding model. `OPENSEARCH_DOCUMENTS_INDEX` defaults to `document-search-chunks-v1`. Keep the same index name across restarts. The document API expects a loopback host. Browser requests with an Origin header must come from that same origin.
 
@@ -75,11 +76,19 @@ The command queues the existing originals, and the worker replaces each document
 
 ### Search
 
-Use the Search tab to choose Hybrid, Keyword, or Semantic mode. Results are grouped by document, with passage previews and downloads. `POST /api/v1/search` accepts `query`, `mode`, `page`, and `page_size`. The response includes document scores, matching chunks, pagination, and elapsed milliseconds. `SEARCH_CANDIDATE_LIMIT` controls the per-mode candidate window, default 200 and maximum 1000. Totals and pages describe results within that window.
+The Search tab uses Hybrid search by default. Results are grouped by document, with passage previews and downloads. `POST /api/v1/search` accepts `query`, an optional `mode`, `page`, and `page_size`; API clients can still choose Keyword or Semantic mode. The response includes document scores, matching chunks, pagination, and elapsed milliseconds. `SEARCH_CANDIDATE_LIMIT` controls the per-mode candidate window, default 200 and maximum 1000. Totals and pages describe results within that window.
 
-In Keyword mode, wrap a phrase in double quotes to require the phrase. Hybrid search also includes semantic matches that may not contain the phrase. `SEARCH_SEMANTIC_MIN_SCORE` defaults to 0.76 on the OpenSearch k-NN score scale and filters semantic candidates before fusion; keyword hits are retained independently. This initial setting was calibrated on a small local evaluation and may exclude relevant results or include irrelevant ones in other collections. Restart FastAPI after changing it. See the [live search verification](docs/SEARCH_VERIFICATION.md) for measured results and remaining limitations.
+API clients using Keyword mode can wrap a phrase in double quotes to require the phrase. The Search page uses Hybrid, which can also return semantic matches that do not contain the phrase. `SEARCH_SEMANTIC_MIN_SCORE` defaults to 0.76 on the OpenSearch k-NN score scale and filters semantic candidates before fusion; keyword hits are retained independently. This initial setting was calibrated on a small local evaluation and may exclude relevant results or include irrelevant ones in other collections. Restart FastAPI after changing it. See the [live search verification](docs/SEARCH_VERIFICATION.md) for measured results and remaining limitations.
 
-The backend loads the embedding model in the background at startup, reusing its pinned local snapshot when available. The Service status and Search pages show model loading or failure; Keyword search remains available while it loads. Semantic and Hybrid return HTTP 503 until the model is ready. Concurrent initialization is serialized. Search quality and browser verification remain under review; the verification record includes a manual browser checklist.
+The backend loads the embedding model in the background at startup, reusing its pinned local snapshot when available. The Service status and Search pages show model loading or failure; the Search page becomes available when the models required for Hybrid search are ready. The API still supports Keyword search while the embedding model loads; Semantic and Hybrid return HTTP 503 until it is ready. Concurrent initialization is serialized. Search quality and browser verification remain under review; the verification record includes a manual browser checklist.
+
+### Search history
+
+Successful first-page searches are saved for the local application, including searches with no results. In the Search workspace, history appears beside search results; filters for query, UTC date range and sort are on the left. Rerun, delete or clear entries from the history panel. Previewing a passage replaces the history panel until **Back to history** is selected. On smaller screens the panels stack. Rerunning always searches the current index and records a new execution. Search responses remain available if history cannot be saved. For idempotent retries, API clients should send a unique `execution_id` UUID for each deliberate search and reuse it for retries; later result pages are not recorded. `GET /api/v1/search-history` supports `page`, `page_size`, `query`, `mode`, `start_date`, `end_date` and `sort`; dates use `YYYY-MM-DD` and UTC. `DELETE /api/v1/search-history/{id}` removes one entry and `DELETE /api/v1/search-history` clears all entries.
+
+See the [Phase 5 verification checklist](docs/PHASE5_VERIFICATION.md) for the remaining browser and database-restart checks.
+
+Optional cross-encoder reranking is disabled by default. To try it, set `SEARCH_RERANK_ENABLED=true` in `.env` and restart FastAPI. `SEARCH_RERANK_LIMIT` controls how many fused chunks are reordered, default 10 and maximum 100. The model may download on first use; it is initialized in the background and cached. Hybrid search returns HTTP 503 until both models are ready. Keyword and Semantic do not depend on reranker readiness. Reranked result order can differ from the displayed RRF scores. The [evaluation](docs/SEARCH_VERIFICATION.md) describes its CPU latency and limitations.
 
 ## Verify Phase 1
 
@@ -88,7 +97,7 @@ curl.exe -fsS http://127.0.0.1:8000/api/v1/health/live
 curl.exe -fsS http://127.0.0.1:5173/api/v1/health
 ```
 
-Liveness returns HTTP 200 when FastAPI is running. Readiness returns HTTP 200 when PostgreSQL answers `SELECT 1` and OpenSearch reports a green or yellow cluster. An unavailable dependency produces HTTP 503 with both dependency flags. Confirm that the UI reports the same state and that `alembic current` reports `0006_document_relative_path (head)`.
+Liveness returns HTTP 200 when FastAPI is running. Readiness returns HTTP 200 when PostgreSQL answers `SELECT 1` and OpenSearch reports a green or yellow cluster. An unavailable dependency produces HTTP 503 with both dependency flags. Confirm that the UI reports the same state and that `alembic current` reports `0008_search_history (head)`.
 
 Run `uv run --locked ruff check .` and `uv run --locked python -m pytest -q` from `backend/`, and `npm run lint` and `npm run build` from `frontend/`. Stop the development servers with Ctrl+C. From the repository root, `docker compose down` stops OpenSearch and preserves its data volume.
 
@@ -98,7 +107,7 @@ The latest Phase 3 review used the supplied PDF, DOCX, and TXT samples and ran 1
 
 Readiness through Vite returned HTTP 200 during that review. See the [progress log](docs/PROGRESS.md) for the full review and subsequent database reset.
 
-The browser folder import was verified in Edge with nested PDF and TXT files, cancellation, an empty directory, duplicates, oversized and empty files, and failed processing. A DOCX upload with folder-relative metadata also passed. The live database now uses `0006_document_relative_path`.
+The browser folder import was verified in Edge with nested PDF and TXT files, cancellation, an empty directory, duplicates, oversized and empty files, and failed processing. A DOCX upload with folder-relative metadata also passed. The live database uses `0008_search_history`.
 
 ## Remaining MVP phases
 

@@ -4,15 +4,15 @@ from pathlib import Path
 from typing import Annotated, BinaryIO
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Form, Request, UploadFile
+from fastapi import APIRouter, Depends, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, ConfigDict
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.config import Settings
-from app.documents.formats import get_format
+from app.documents.formats import FORMATS, get_format
 from app.documents.http import DocumentRoute, error
 from app.documents.model import Document, ProcessingStage
 from app.documents.storage import (
@@ -28,6 +28,30 @@ from app.documents.storage import (
 
 router = APIRouter(prefix="/api/v1", tags=["documents"], route_class=DocumentRoute)
 
+DOCUMENT_STATUSES = frozenset({"queued", "processing", "ready", "failed"})
+DOCUMENT_FORMATS = frozenset(fmt.name for fmt in FORMATS)
+
+
+def contains_pattern(value: str) -> str:
+    escaped = value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
+def clean_filters(
+    values: list[str] | None, allowed: frozenset[str], label: str
+) -> list[str] | None:
+    if not values:
+        return None
+    cleaned = [value.strip().lower() for value in values if value.strip()]
+    unsupported = sorted(set(cleaned) - allowed)
+    if unsupported:
+        raise error(
+            422,
+            "invalid_filter",
+            f"Unsupported {label} filter: {', '.join(unsupported)}.",
+        )
+    return cleaned or None
+
 
 class DocumentView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -41,6 +65,13 @@ class DocumentView(BaseModel):
     processing_stage: ProcessingStage | None = None
     error: str | None
     created_at: datetime
+
+
+class DocumentPage(BaseModel):
+    items: list[DocumentView]
+    total: int
+    offset: int
+    has_more: bool
 
 
 def get_session(request: Request) -> Iterator[Session]:
@@ -139,6 +170,47 @@ def list_documents(session: DbSession) -> list[Document]:
             .where(Document.status != "deleting")
             .order_by(Document.created_at.desc(), Document.id)
         )
+    )
+
+
+@router.get("/documents/paged", response_model=DocumentPage)
+def list_documents_paged(
+    session: DbSession,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
+    search: Annotated[str | None, Query(max_length=255)] = None,
+    status: Annotated[list[str] | None, Query()] = None,
+    formats: Annotated[list[str] | None, Query()] = None,
+) -> DocumentPage:
+    conditions = [Document.status != "deleting"]
+    if search and search.strip():
+        pattern = contains_pattern(search.strip())
+        conditions.append(
+            or_(
+                Document.name.ilike(pattern, escape="\\"),
+                Document.relative_path.ilike(pattern, escape="\\"),
+            )
+        )
+    statuses = clean_filters(status, DOCUMENT_STATUSES, "status")
+    if statuses:
+        conditions.append(Document.status.in_(statuses))
+    document_formats = clean_filters(formats, DOCUMENT_FORMATS, "format")
+    if document_formats:
+        conditions.append(Document.format.in_(document_formats))
+    total = (
+        session.scalar(
+            select(func.count()).select_from(Document).where(*conditions)
+        )
+        or 0
+    )
+    documents = list(session.scalars(
+        select(Document).where(*conditions)
+        .order_by(Document.created_at.desc(), Document.id)
+        .offset(offset).limit(limit)
+    ))
+    return DocumentPage(
+        items=[DocumentView.model_validate(document) for document in documents],
+        total=total, offset=offset, has_more=offset + len(documents) < total,
     )
 
 

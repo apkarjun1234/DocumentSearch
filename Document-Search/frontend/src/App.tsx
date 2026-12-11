@@ -1,34 +1,80 @@
-import { AppBar, Box, Container, Tab, Tabs, Toolbar, Typography } from '@mui/material'
-import { useState } from 'react'
+import { AppBar, Box, ButtonBase, Container, Drawer, List, ListItemButton, ListItemIcon, ListItemText, Stack, SvgIcon, Toolbar, Tooltip, Typography, useMediaQuery, useTheme } from '@mui/material'
+import { useEffect, useState, type MouseEvent } from 'react'
+import { NotFound } from './components/NotFound'
 import { DocumentLibrary } from './features/documents/DocumentLibrary'
 import { ServiceStatus } from './features/health/ServiceStatus'
-import { SearchPage } from './features/search/SearchPage'
+import { SearchWorkspace } from './features/search/SearchWorkspace'
+
+type Route = '/dashboard' | '/documents' | '/search'
+type CurrentRoute = Route | 'not-found'
+const links: { route: Route; label: string; icon: 'dashboard' | 'documents' | 'search' }[] = [
+  { route: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
+  { route: '/documents', label: 'Documents', icon: 'documents' },
+  { route: '/search', label: 'Search', icon: 'search' },
+]
+function NavigationIcon({ name }: { name: 'documents' | 'search' | 'dashboard' | 'menu' | 'close' }) {
+  const paths = {
+    documents: 'M10 4H3a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-9l-2-2zm11 14H3V8h18v10z',
+    search: 'M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z',
+    dashboard: 'M3 3h8v8H3V3zm10 0h8v5h-8V3zm0 7h8v11h-8V10zM3 13h8v8H3v-8z',
+    menu: 'M3 6h18v2H3V6zm0 5h18v2H3v-2zm0 5h18v2H3v-2z',
+    close: 'M18.3 5.7 16.9 4.3 12 9.2 7.1 4.3 5.7 5.7l4.9 4.9-4.9 4.9 1.4 1.4 4.9-4.9 4.9 4.9 1.4-1.4-4.9-4.9z',
+  }
+  return <SvgIcon fontSize="small" aria-hidden="true"><path d={paths[name]} /></SvgIcon>
+}
+function currentRoute(): CurrentRoute {
+  const path = window.location.pathname.replace(/\/+$/, '') || '/'
+  if (path === '/') return '/dashboard'
+  return links.find(item => item.route === path)?.route ?? 'not-found'
+}
 
 export function App() {
-  const [tab, setTab] = useState(0)
-  return (
-    <>
-      <AppBar position="static" color="inherit" elevation={0} sx={{ borderBottom: 1, borderColor: 'divider' }}>
-        <Container maxWidth="lg">
-          <Toolbar disableGutters sx={{ gap: { xs: 0, sm: 3 }, flexWrap: 'wrap', pt: { xs: 1, sm: 0 } }}>
-            <Typography variant="subtitle1" sx={{ fontWeight: 700, width: { xs: '100%', sm: 'auto' }, overflowWrap: 'anywhere' }}>
-              Intelligent Document Search
-            </Typography>
-            <Tabs value={tab} onChange={(_, value: number) => setTab(value)} aria-label="Workspace"
-              variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile
-              sx={{ maxWidth: '100%', width: { xs: '100%', sm: 'auto' } }}>
-              <Tab label="Documents" id="documents-tab" aria-controls="documents-panel" />
-              <Tab label="Search" id="search-tab" aria-controls="search-panel" />
-              <Tab label="Service status" id="status-tab" aria-controls="status-panel" />
-            </Tabs>
-          </Toolbar>
-        </Container>
-      </AppBar>
-      {tab === 0
-        ? <Box component="main" role="tabpanel" id="documents-panel" aria-labelledby="documents-tab"><DocumentLibrary /></Box>
-        : tab === 1
-          ? <Box role="tabpanel" id="search-panel" aria-labelledby="search-tab"><SearchPage /></Box>
-          : <Box role="tabpanel" id="status-panel" aria-labelledby="status-tab"><ServiceStatus /></Box>}
-    </>
-  )
+  const desktop = useMediaQuery(useTheme().breakpoints.up('md'))
+  const [route, setRoute] = useState<CurrentRoute>(currentRoute)
+  const [collapsed, setCollapsed] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  useEffect(() => {
+    const syncRoute = () => {
+      if (window.location.pathname === '/') window.history.replaceState(null, '', `/dashboard${window.location.search}${window.location.hash}`)
+      setRoute(currentRoute())
+    }
+    syncRoute()
+    window.addEventListener('popstate', syncRoute)
+    return () => window.removeEventListener('popstate', syncRoute)
+  }, [])
+  function navigate(next: Route) {
+    if (window.location.pathname !== next) window.history.pushState(null, '', next)
+    setRoute(next); setDrawerOpen(false)
+  }
+  function follow(event: MouseEvent<HTMLAnchorElement>, next: Route) {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault(); navigate(next)
+  }
+  const compact = desktop && collapsed
+  const navigation = <Box component="nav" className="workspace-nav" aria-label="Main navigation" sx={{ height: '100%', p: 1.25, overflow: 'hidden' }}>
+    <Stack direction="row" alignItems="center" justifyContent="flex-start" sx={{ mb: 2.5, pl: 0.5 }}>
+      <Tooltip title={desktop ? (collapsed ? 'Expand navigation' : 'Collapse navigation') : 'Close navigation'}>
+        <ButtonBase aria-label={desktop ? (collapsed ? 'Expand navigation' : 'Collapse navigation') : 'Close navigation'}
+          aria-expanded={desktop ? !collapsed : drawerOpen} onClick={() => desktop ? setCollapsed(!collapsed) : setDrawerOpen(false)}
+          sx={{ borderRadius: 2, textAlign: 'left', '&.Mui-focusVisible': { outline: 2, outlineColor: 'primary.main', outlineOffset: 3 } }}>
+          <Stack direction="row" alignItems="center"><Box className="brand-mark" aria-hidden="true">D</Box><Typography aria-hidden={compact} variant="subtitle1" sx={{ overflow: 'hidden', whiteSpace: 'nowrap', maxWidth: compact ? 0 : 150, opacity: compact ? 0 : 1, ml: compact ? 0 : 1.25, transition: 'max-width 220ms ease, opacity 150ms ease, margin 220ms ease' }}>DocuVault</Typography></Stack>
+        </ButtonBase>
+      </Tooltip>
+    </Stack>
+    <List className="workspace-nav-list" disablePadding sx={{ mt: 0.5 }}>
+      {links.map(item => <Tooltip key={item.route} title={compact ? item.label : ''} placement="right"><ListItemButton component="a" href={item.route} selected={route === item.route} aria-label={item.label} aria-current={route === item.route ? 'page' : undefined} onClick={(event: MouseEvent<HTMLAnchorElement>) => follow(event, item.route)} sx={{ borderRadius: 2, mb: 0.5, minHeight: 44, justifyContent: 'flex-start', overflow: 'hidden', px: 1.5, '&.Mui-selected': { bgcolor: 'background.paper', color: 'primary.main', boxShadow: '0 3px 16px rgba(0, 76, 34, 0.08)' } }}>
+        <ListItemIcon sx={{ minWidth: 24, width: 24, flexShrink: 0, color: 'inherit' }}><NavigationIcon name={item.icon} /></ListItemIcon>
+        <ListItemText aria-hidden={compact} primary={item.label} primaryTypographyProps={{ fontWeight: route === item.route ? 700 : 500, noWrap: true }} sx={{ flex: '0 0 auto', overflow: 'hidden', maxWidth: compact ? 0 : 150, opacity: compact ? 0 : 1, ml: compact ? 0 : 1.75, transition: 'max-width 220ms ease, opacity 150ms ease, margin 220ms ease' }} />
+      </ListItemButton></Tooltip>)}
+    </List>
+  </Box>
+  return <Box className="workspace-backdrop min-h-screen" sx={{ minHeight: '100vh', display: { xs: 'block', md: 'flex' } }}>
+    {desktop ? <Box component="aside" className="workspace-sidebar motion-reduce:transition-none" sx={{ width: collapsed ? 72 : 256, flexShrink: 0, bgcolor: 'action.hover', borderRight: 1, borderColor: 'divider', transition: 'width 220ms ease' }}><Box sx={{ position: 'sticky', top: 0 }}>{navigation}</Box></Box> : <>
+      <AppBar className="workspace-mobile-header" position="sticky" color="inherit" elevation={0} sx={{ borderBottom: 1, borderColor: 'divider' }}><Toolbar><Tooltip title="Open navigation"><ButtonBase aria-label="Open navigation" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)} sx={{ borderRadius: 2, '&.Mui-focusVisible': { outline: 2, outlineColor: 'primary.main', outlineOffset: 3 } }}><Stack direction="row" spacing={1.25} alignItems="center"><Box className="brand-mark" aria-hidden="true">D</Box><Typography variant="subtitle1">DocuVault</Typography></Stack></ButtonBase></Tooltip></Toolbar></AppBar>
+      <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} slotProps={{ paper: { sx: { width: 256, bgcolor: 'action.hover' } } }}>{navigation}</Drawer>
+    </>}
+    <Box sx={{ flex: 1, minWidth: 0 }}><Container maxWidth="xl" disableGutters>
+      {route === '/dashboard' ? <ServiceStatus /> : route === '/documents' ? <DocumentLibrary /> : route === '/search' ? <SearchWorkspace /> : <NotFound onDashboard={() => navigate('/dashboard')} />}
+    </Container></Box>
+  </Box>
 }

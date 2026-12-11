@@ -18,6 +18,7 @@ from app.documents.chunks import embedding_model
 from app.documents.index import DocumentIndex
 from app.documents.processing import clean_storage_on_startup, run_worker
 from app.documents.routes import router as documents_router
+from app.search.history import router as history_router
 from app.search.rerank import reranker
 from app.search.routes import router as search_router
 
@@ -110,6 +111,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(title="Intelligent Document Search", lifespan=lifespan)
 app.include_router(documents_router)
 app.include_router(search_router)
+app.include_router(history_router)
 
 
 @app.exception_handler(SQLAlchemyError)
@@ -140,8 +142,18 @@ def health(request: Request, response: Response) -> Readiness:
     model_status = getattr(request.app.state, "embedding_status", "loading")
     rerank_status = getattr(request.app.state, "rerank_status", "disabled")
     if postgres and opensearch:
-        return Readiness(status="ready", postgres=True, opensearch=True,
-                         embedding_model=model_status, rerank_model=rerank_status)
+        return Readiness(
+            status="ready",
+            postgres=True,
+            opensearch=True,
+            embedding_model=model_status,
+            rerank_model=rerank_status,
+        )
     response.status_code = 503
-    return Readiness(status="unavailable", postgres=postgres, opensearch=opensearch,
-                     embedding_model=model_status, rerank_model=rerank_status)
+    return Readiness(
+        status="unavailable",
+        postgres=postgres,
+        opensearch=opensearch,
+        embedding_model=model_status,
+        rerank_model=rerank_status,
+    )

@@ -1,0 +1,122 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+/* MUI owns the palette. These aliases keep both styling systems in sync. */
+@theme inline {
+  --color-brand: var(--dv-brand);
+  --color-accent: var(--dv-accent);
+  --color-canvas: var(--dv-canvas);
+  --color-surface: var(--dv-surface);
+  --color-paper: var(--dv-paper);
+  --color-ink: var(--dv-text);
+  --color-muted: var(--dv-muted);
+  --color-line: var(--dv-border);
+  --font-display: var(--dv-heading);
+  --font-copy: var(--dv-body);
+  --breakpoint-sm: 37.5rem;
+  --breakpoint-md: 56.25rem;
+  --breakpoint-lg: 75rem;
+  --breakpoint-xl: 96rem;
+}
+
+/* MUI styles are unlayered, so shared surface styles are unlayered too. */
+  .workspace-backdrop {
+    background: radial-gradient(ellipse at 100% 0%, color-mix(in srgb, var(--dv-brand) 5%, transparent), transparent 38%), var(--dv-canvas);
+  }
+  .MuiPaper-root.workspace-card {
+    box-shadow: 0 8px 28px -20px color-mix(in srgb, var(--dv-brand) 32%, transparent);
+    transition: box-shadow 180ms ease, border-color 180ms ease;
+  }
+  .MuiPaper-root.workspace-card:hover {
+    box-shadow: 0 14px 34px -22px color-mix(in srgb, var(--dv-brand) 40%, transparent);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .MuiPaper-root.workspace-card { transition: none; }
+  }
+
+/* Shared presentation for the workspace; colors are supplied by the MUI theme. */
+.workspace-backdrop {
+  background: radial-gradient(ellipse at 92% 0%, color-mix(in srgb, var(--dv-brand) 8%, transparent), transparent 32%),
+    radial-gradient(ellipse at 5% 75%, color-mix(in srgb, var(--dv-accent) 4%, transparent), transparent 35%), var(--dv-canvas);
+}
+.workspace-sidebar {
+  background: linear-gradient(180deg, var(--dv-paper), color-mix(in srgb, var(--dv-surface) 70%, var(--dv-paper))) !important;
+  border-color: color-mix(in srgb, var(--dv-border) 65%, transparent) !important;
+}
+.workspace-nav .MuiListItemButton-root { position: relative; }
+.workspace-nav .MuiListItemButton-root.Mui-selected::before {
+  content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px;
+  border-radius: 3px; background: var(--dv-brand);
+}
+.brand-mark {
+  @apply grid shrink-0 place-items-center rounded-xl font-display text-lg font-bold;
+  width: 42px; height: 42px; color: var(--dv-paper);
+  background: linear-gradient(145deg, var(--dv-brand), color-mix(in srgb, var(--dv-brand) 65%, var(--dv-paper)));
+  box-shadow: 0 6px 14px color-mix(in srgb, var(--dv-brand) 22%, transparent);
+}
+.workspace-mobile-header.MuiAppBar-root {
+  background: color-mix(in srgb, var(--dv-paper) 92%, transparent);
+  backdrop-filter: blur(14px);
+}
+.page-heading { position: relative; padding-block: 4px 8px; }
+.page-heading h1 { letter-spacing: -0.035em; }
+.page-heading h1::after {
+  content: ''; display: block; width: 34px; height: 3px; margin-top: 8px;
+  border-radius: 99px; background: var(--dv-accent);
+}
+.MuiPaper-root.workspace-card {
+  border-color: color-mix(in srgb, var(--dv-border) 60%, transparent);
+  box-shadow: 0 10px 32px -22px color-mix(in srgb, var(--dv-brand) 32%, transparent);
+}
+.metric-card.MuiPaper-root { position: relative; overflow: hidden; min-height: 140px; }
+.metric-card.MuiPaper-root::after {
+  content: ''; position: absolute; right: -34px; bottom: -58px; width: 130px; height: 130px;
+  border-radius: 50%; background: color-mix(in srgb, var(--dv-brand) 4%, transparent); pointer-events: none;
+}
+.metric-icon {
+  @apply grid place-items-center rounded-xl;
+  width: 40px; height: 40px; margin-bottom: 10px; color: var(--dv-brand);
+  background: color-mix(in srgb, var(--dv-brand) 8%, var(--dv-paper));
+}
+.metric-card-accent .metric-icon { color: var(--dv-accent); background: color-mix(in srgb, var(--dv-accent) 9%, var(--dv-paper)); }
+.metric-card .MuiTypography-h4 { font-size: clamp(1.4rem, 2vw, 1.75rem); }
+.page-actions .MuiIconButton-root, .search-form .MuiIconButton-root {
+  color: var(--dv-brand); background: color-mix(in srgb, var(--dv-brand) 8%, var(--dv-paper));
+}
+.page-actions .MuiIconButton-root:hover, .search-form .MuiIconButton-root:hover {
+  background: color-mix(in srgb, var(--dv-brand) 16%, var(--dv-paper));
+}
+.page-actions .MuiIconButton-root.Mui-disabled, .search-form .MuiIconButton-root.Mui-disabled {
+  color: color-mix(in srgb, var(--dv-muted) 45%, transparent); background: var(--dv-surface);
+}
+.search-form.MuiPaper-root { border-top: 3px solid var(--dv-brand); }
+.search-excerpt { border-left: 3px solid color-mix(in srgb, var(--dv-brand) 20%, transparent); }
+.history-heading { padding-block: 4px 8px; border-bottom: 1px solid color-mix(in srgb, var(--dv-border) 50%, transparent); }
+.format-badge { border: 1px solid color-mix(in srgb, var(--dv-brand) 12%, transparent); }
+@media (max-width: 599.95px) {
+  .page-heading { padding-top: 2px; }
+  .metric-card.MuiPaper-root { min-height: 0; }
+}
+
+/* Shared document reader surfaces for the dialog and search preview. */
+.preview-canvas {
+  background: color-mix(in srgb, var(--dv-surface) 85%, var(--dv-border));
+}
+.preview-document {
+  width: min(100%, 50rem); min-height: 100%; margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2rem);
+  border: 1px solid color-mix(in srgb, var(--dv-border) 60%, transparent);
+  border-radius: 0.625rem; background: var(--dv-paper); color: var(--dv-text);
+  box-shadow: 0 12px 32px -20px color-mix(in srgb, var(--dv-text) 30%, transparent);
+}
+.preview-header .MuiChip-root { height: 22px; font-size: 0.6875rem; }
+
+/* Keep navigation and dashboard content compact and evenly spaced. */
+.workspace-nav-list .MuiListItemButton-root { padding-block: 8px; }
+.dashboard-recent-list .MuiListItem-root { min-height: 0; padding-block: 5px; }
+.dashboard-recent-list .MuiListItemText-root { margin-block: 2px; }
+.dashboard-recent-list .MuiListItemText-primary { font-weight: 600; line-height: 1.35; }
+.dashboard-recent-list .MuiListItemText-secondary { line-height: 1.35; }
+.metric-card.MuiPaper-root { min-height: 132px; }
+.metric-icon { width: 36px; height: 36px; margin-bottom: 8px; }

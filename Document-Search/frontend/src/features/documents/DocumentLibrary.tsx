@@ -1,14 +1,20 @@
 import {
   Box, Button, Chip, Container, Dialog, DialogActions, DialogContent,
-  DialogTitle, IconButton, LinearProgress, Paper, Stack, Table, TableBody,
+  DialogTitle, IconButton, LinearProgress, MenuItem, Paper, Skeleton, Stack, Table, TableBody,
   TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ACCEPTED_FILE_TYPES, documentsUrl, request, SUPPORTED_FORMAT_LABEL, type DocumentInfo } from './api'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  ACCEPTED_FILE_TYPES, DOCUMENT_FORMAT_OPTIONS, DOCUMENT_STATUS_OPTIONS, documentPageUrl,
+  documentsUrl, request, SUPPORTED_FORMAT_LABEL, type DocumentInfo, type DocumentListFilters,
+} from './api'
 import { importDirectory, type ImportSummary } from './directoryImport'
 import { DocumentActionIcon } from './DocumentActionIcon'
 import { useSnackbar } from '../../components/snackbar/useSnackbar'
 import { DocumentPreviewDialog } from '../../components/DocumentPreviewDialog'
+import { DocumentFormatBadge } from '../../components/DocumentFormatBadge'
+import { LabeledInput } from '../../components/LabeledInput'
+import { useInfiniteScroll } from '../../hooks/useInfiniteScroll'
 
 const statusLabels = {
   queued: 'Queued',
@@ -26,6 +32,20 @@ const stageLabels = {
 
 const columnWidths = [272, 96, 210, 168]
 const tableMinWidth = columnWidths.reduce((total, width) => total + width, 0)
+const pageSize = 20
+type DocumentPage = { items: DocumentInfo[]; total: number; offset: number; has_more: boolean }
+const blankFilters = (): DocumentListFilters => ({ search: '', status: [], formats: [] })
+
+function sameValues(left: string[], right: string[]) {
+  if (left.length !== right.length) return false
+  const sortedLeft = [...left].sort()
+  const sortedRight = [...right].sort()
+  return sortedLeft.every((value, index) => value === sortedRight[index])
+}
+
+function sameDocumentFilters(left: DocumentListFilters, right: DocumentListFilters) {
+  return left.search === right.search && sameValues(left.status, right.status) && sameValues(left.formats, right.formats)
+}
 
 function fileSize(size: number) {
   if (size < 1024) return `${size} B`
@@ -38,34 +58,123 @@ export function DocumentLibrary() {
   const uploadInput = useRef<HTMLInputElement>(null)
   const folderInput = useRef<HTMLInputElement>(null)
   const lastLoadError = useRef('')
+  const generation = useRef(0)
+  const pageInFlight = useRef(false)
+  const nextOffset = useRef(0)
   const [documents, setDocuments] = useState<DocumentInfo[] | null>(null)
   const [busy, setBusy] = useState(false)
   const [loadError, setLoadError] = useState('')
+  const [loadErrorPage, setLoadErrorPage] = useState(false)
+  const [pageLoading, setPageLoading] = useState(false)
+  const [hasMore, setHasMore] = useState(false)
+  const [total, setTotal] = useState(0)
   const [report, setReport] = useState<ImportSummary | null>(null)
+  const [reportDocuments, setReportDocuments] = useState<DocumentInfo[] | null>(null)
   const [reportKind, setReportKind] = useState<'folder' | 'files'>('folder')
   const [showImportDetails, setShowImportDetails] = useState(false)
   const [importProgress, setImportProgress] = useState<{ completed: number; total: number } | null>(null)
   const [preview, setPreview] = useState<DocumentInfo | null>(null)
   const [remove, setRemove] = useState<DocumentInfo | null>(null)
+  const [filters, setFilters] = useState<DocumentListFilters>(blankFilters)
+  const [appliedFilters, setAppliedFilters] = useState<DocumentListFilters>(blankFilters)
+  const searchTimer = useRef<number | undefined>(undefined)
 
   const refresh = useCallback(async (signal?: AbortSignal) => {
+    const current = ++generation.current
+    pageInFlight.current = false
+    setLoadError('')
+    setPageLoading(true)
     try {
-      const latest = await request<DocumentInfo[]>(documentsUrl, { signal })
-      if (!signal?.aborted) {
-        setDocuments(latest)
+      const latest = await request<DocumentPage>(documentPageUrl(appliedFilters, 0, pageSize), { signal })
+      if (!signal?.aborted && generation.current === current) {
+        setDocuments(latest.items)
+        setTotal(latest.total)
+        setHasMore(latest.has_more)
+        nextOffset.current = latest.items.length
         setLoadError('')
         lastLoadError.current = ''
       }
     } catch (error) {
-      if (signal?.aborted) return
+      if (signal?.aborted || generation.current !== current) return
       const text = (error as Error).message
       setLoadError(text)
+      setLoadErrorPage(false)
       if (text !== lastLoadError.current) {
         lastLoadError.current = text
         showSnackbar({ message: text, severity: 'error' })
       }
+    } finally {
+      if (generation.current === current && !signal?.aborted) setPageLoading(false)
     }
-  }, [showSnackbar])
+  }, [appliedFilters, showSnackbar])
+
+  const loadMore = useCallback(async (retry = false) => {
+    if (pageInFlight.current || pageLoading || busy || !hasMore || (loadError && !retry)) return
+    if (retry) setLoadError('')
+    pageInFlight.current = true
+    setPageLoading(true)
+    const current = generation.current
+    const offset = nextOffset.current
+    try {
+      const page = await request<DocumentPage>(documentPageUrl(appliedFilters, offset, pageSize))
+      if (generation.current !== current) return
+      setDocuments(existing => {
+        const known = new Set(existing?.map(document => document.id))
+        return [...(existing ?? []), ...page.items.filter(document => !known.has(document.id))]
+      })
+      nextOffset.current = offset + page.items.length
+      setTotal(page.total)
+      setHasMore(page.has_more && page.items.length > 0)
+    } catch (error) {
+      if (generation.current !== current) return
+      const message = (error as Error).message
+      setLoadError(message)
+      setLoadErrorPage(true)
+      showSnackbar({ severity: 'error', message })
+    } finally {
+      if (generation.current === current) {
+        pageInFlight.current = false
+        setPageLoading(false)
+      }
+    }
+  }, [appliedFilters, busy, hasMore, loadError, pageLoading, showSnackbar])
+  const sentinel = useInfiniteScroll(hasMore && !pageLoading && !busy && !loadError, () => void loadMore())
+
+  useEffect(() => {
+    window.clearTimeout(searchTimer.current)
+    const search = filters.search.trim()
+    if (search === appliedFilters.search) return
+    searchTimer.current = window.setTimeout(() => {
+      setAppliedFilters(previous => previous.search === search ? previous : { ...previous, search })
+    }, 300)
+    return () => window.clearTimeout(searchTimer.current)
+  }, [filters.search, appliedFilters.search])
+
+  function applySelectedFilters() {
+    window.clearTimeout(searchTimer.current)
+    setAppliedFilters(previous => {
+      const next = { search: filters.search.trim(), status: filters.status, formats: filters.formats }
+      return sameDocumentFilters(previous, next) ? previous : next
+    })
+  }
+
+  function flushFilters(event: FormEvent) {
+    event.preventDefault()
+    window.clearTimeout(searchTimer.current)
+    setAppliedFilters({
+      search: filters.search.trim(),
+      status: [...filters.status],
+      formats: [...filters.formats],
+    })
+  }
+
+  function resetFilters() {
+    window.clearTimeout(searchTimer.current)
+    setFilters(blankFilters())
+    setAppliedFilters(blankFilters())
+  }
+
+  const filtersActive = !!appliedFilters.search || appliedFilters.status.length > 0 || appliedFilters.formats.length > 0
 
   useEffect(() => {
     const controller = new AbortController()
@@ -73,16 +182,25 @@ export function DocumentLibrary() {
       await refresh(controller.signal)
     }
     void run()
-    return () => controller.abort()
+    return () => { generation.current++; controller.abort() }
   }, [refresh])
 
-  const processing = documents?.some(row => ['queued', 'processing'].includes(row.status))
+  const activeIds = documents?.filter(row => ['queued', 'processing'].includes(row.status)).map(row => row.id).join(',') ?? ''
   useEffect(() => {
-    if (!processing || busy) return
+    if (!activeIds || busy) return
     const controller = new AbortController()
     let timer: number
     async function poll() {
-      await refresh(controller.signal)
+      try {
+        const updated = await Promise.all(activeIds.split(',').map(id =>
+          request<DocumentInfo>(`${documentsUrl}/${id}`, { signal: controller.signal })))
+        if (!controller.signal.aborted) {
+          const byId = new Map(updated.map(document => [document.id, document]))
+          setDocuments(existing => existing?.map(document => byId.get(document.id) ?? document) ?? null)
+        }
+      } catch {
+        if (!controller.signal.aborted) await refresh(controller.signal)
+      }
       if (!controller.signal.aborted) timer = window.setTimeout(() => void poll(), 1500)
     }
     timer = window.setTimeout(() => void poll(), 1500)
@@ -90,7 +208,7 @@ export function DocumentLibrary() {
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [busy, processing, refresh])
+  }, [activeIds, busy, refresh])
 
   async function act(action: () => Promise<unknown>) {
     setBusy(true)
@@ -124,6 +242,7 @@ export function DocumentLibrary() {
         const summary = await importDirectory(files, completed =>
           setImportProgress({ completed, total: files.length }), kind === 'folder')
         setReport(summary)
+        setReportDocuments(null)
         setReportKind(kind)
         showSnackbar({
           severity: summary.failed ? 'warning' : 'success',
@@ -136,8 +255,26 @@ export function DocumentLibrary() {
     })
   }
 
+  useEffect(() => {
+    if (!showImportDetails || !report?.accepted.length) return
+    const controller = new AbortController()
+    let timer: number | undefined
+    async function updateReport() {
+      const results = await Promise.all(report!.accepted.map(id =>
+        request<DocumentInfo>(`${documentsUrl}/${id}`, { signal: controller.signal }).catch(() => null)))
+      if (controller.signal.aborted) return
+      const found = results.filter((document): document is DocumentInfo => document !== null)
+      setReportDocuments(found)
+      if (found.some(document => document.status === 'queued' || document.status === 'processing')) {
+        timer = window.setTimeout(() => void updateReport(), 1500)
+      }
+    }
+    void updateReport()
+    return () => { controller.abort(); window.clearTimeout(timer) }
+  }, [report, showImportDetails])
+
   const importedIds = new Set(report?.accepted)
-  const imported = documents?.filter(document => importedIds.has(document.id)) ?? []
+  const imported = reportDocuments ?? documents?.filter(document => importedIds.has(document.id)) ?? []
   const readyImports = imported.filter(document => document.status === 'ready').length
   const failedImports = imported.filter(document => document.status === 'failed')
   const importMessage = report && (
@@ -145,19 +282,18 @@ export function DocumentLibrary() {
   )
 
   return (
-    <Container maxWidth="lg" sx={{ py: { xs: 3, md: 5 } }}>
-      <Stack spacing={2.5}>
-        <Stack direction={{ xs: 'column', sm: 'row' }} useFlexGap flexWrap="wrap" gap={2}
+    <Container maxWidth="lg" sx={{ py: { xs: 2, md: 3 }, px: { xs: 2, md: 3 } }}>
+      <Stack spacing={2}>
+        <Stack className="page-heading" direction={{ xs: 'column', sm: 'row' }} useFlexGap flexWrap="wrap" gap={2}
           justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'flex-start' }}>
           <Box>
             <Typography component="h1" variant="h4">Documents</Typography>
-            <Typography color="text.secondary">Supported formats: {SUPPORTED_FORMAT_LABEL}</Typography>
+            <Typography color="text.secondary" sx={{ mt: 0.5 }}>Manage and explore your document collection.</Typography>
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>Supported formats: {SUPPORTED_FORMAT_LABEL}</Typography>
           </Box>
-          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
-            <Button variant="contained" startIcon={<DocumentActionIcon name="upload" />}
-              disabled={busy} onClick={() => uploadInput.current?.click()}>
-              Upload documents
-            </Button>
+          <Stack className="page-actions" direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
+            <Tooltip title="Upload documents"><span><IconButton aria-label="Upload documents" color="primary"
+              disabled={busy} onClick={() => uploadInput.current?.click()}><DocumentActionIcon name="upload" /></IconButton></span></Tooltip>
             <input
               ref={uploadInput} type="file" hidden multiple accept={ACCEPTED_FILE_TYPES}
               onChange={event => {
@@ -166,10 +302,8 @@ export function DocumentLibrary() {
                 if (files.length) importFiles(files, 'files')
               }}
             />
-            <Button variant="outlined" startIcon={<DocumentActionIcon name="folder" />}
-              disabled={busy} onClick={selectFolder}>
-              Import directory
-            </Button>
+            <Tooltip title="Import directory"><span><IconButton aria-label="Import directory" color="primary"
+              disabled={busy} onClick={selectFolder}><DocumentActionIcon name="folder" /></IconButton></span></Tooltip>
             <input
               ref={folderInput} type="file" hidden webkitdirectory="" multiple
               onChange={event => {
@@ -181,6 +315,45 @@ export function DocumentLibrary() {
           </Stack>
         </Stack>
 
+        <Paper className="workspace-card" component="form" variant="outlined" onSubmit={flushFilters}
+          aria-label="Filter documents" sx={{ p: { xs: 1.5, sm: 2 } }}>
+          <Box sx={{ display: 'grid', gap: 1.5, alignItems: 'end', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
+            <LabeledInput fullWidth label="Search documents" placeholder="Filter by name or path" value={filters.search}
+              onChange={event => setFilters({ ...filters, search: event.target.value })} />
+            <LabeledInput fullWidth select label="Status" value={filters.status}
+              SelectProps={{
+                multiple: true,
+                onClose: applySelectedFilters,
+                renderValue: (selected: unknown) => {
+                  const values = selected as string[]
+                  return values.length ? values.map(value => statusLabels[value as keyof typeof statusLabels]).join(', ') : 'Any status'
+                },
+              }}
+              onChange={event => {
+                const value = event.target.value as string | string[]
+                setFilters(previous => ({ ...previous, status: Array.isArray(value) ? value : [value] }))
+              }}>
+              {DOCUMENT_STATUS_OPTIONS.map(status => <MenuItem key={status} value={status}>{statusLabels[status]}</MenuItem>)}
+            </LabeledInput>
+            <LabeledInput fullWidth select label="Format" value={filters.formats}
+              SelectProps={{
+                multiple: true,
+                onClose: applySelectedFilters,
+                renderValue: (selected: unknown) => {
+                  const values = selected as string[]
+                  return values.length ? values.map(value => value.toUpperCase()).join(', ') : 'Any format'
+                },
+              }}
+              onChange={event => {
+                const value = event.target.value as string | string[]
+                setFilters(previous => ({ ...previous, formats: Array.isArray(value) ? value : [value] }))
+              }}>
+              {DOCUMENT_FORMAT_OPTIONS.map(format => <MenuItem key={format} value={format}>{format.toUpperCase()}</MenuItem>)}
+            </LabeledInput>
+            <Tooltip title="Clear filters"><Box component="span" sx={{ justifySelf: 'end', gridColumn: { sm: '-2 / -1' } }}><IconButton aria-label="Clear document filters" onClick={resetFilters} disabled={!filtersActive && !filters.search && !filters.status.length && !filters.formats.length}><DocumentActionIcon name="clear" /></IconButton></Box></Tooltip>
+          </Box>
+        </Paper>
+
         {importProgress && (
           <Stack spacing={1}>
             <Typography role="status">Importing files: {importProgress.completed} of {importProgress.total} checked.</Typography>
@@ -191,21 +364,26 @@ export function DocumentLibrary() {
         {!importProgress && (busy || (documents === null && !loadError)) && (
           <LinearProgress aria-label={busy ? 'Updating documents' : 'Loading documents'} />
         )}
+        {documents === null && !loadError && <Paper className="workspace-card" variant="outlined" sx={{ p: 2 }} aria-label="Loading document list">
+          {[0, 1, 2].map(row => <Skeleton key={row} variant="rounded" height={56} sx={{ my: 1 }} />)}
+        </Paper>}
         {loadError && (
-          <Box><Button onClick={() => {
+          <Box><Tooltip title={loadErrorPage ? 'Retry loading documents' : 'Reload documents'}><IconButton aria-label={loadErrorPage ? 'Retry loading documents' : 'Reload documents'} onClick={() => {
             lastLoadError.current = ''
-            void refresh()
-          }}>Reload documents</Button></Box>
+            if (loadErrorPage) void loadMore(true)
+            else void refresh()
+          }}><DocumentActionIcon name="retry" /></IconButton></Tooltip></Box>
         )}
         {documents?.length === 0 && (
-          <Paper variant="outlined" sx={{ p: 4 }}>
-            <Typography>No documents yet. Upload a file or choose a folder to import.</Typography>
+          <Paper className="workspace-card" variant="outlined" sx={{ p: { xs: 2, sm: 3 }, textAlign: 'center' }}>
+            <Typography variant="h6" gutterBottom>{filtersActive ? 'No documents match your filters' : 'Your document library is empty'}</Typography>
+            <Typography color="text.secondary">{filtersActive ? 'Adjust or clear the filters to see more documents.' : 'Upload a file or choose a folder to import.'}</Typography>
           </Paper>
         )}
         {!!documents?.length && (
-          <TableContainer component={Paper} variant="outlined" role="region"
-            aria-label="Document table" tabIndex={0} sx={{ maxWidth: '100%', overflowX: 'auto' }}>
-            <Table aria-label="Document library" sx={{ tableLayout: 'fixed', minWidth: tableMinWidth }}>
+          <TableContainer className="workspace-card" component={Paper} variant="outlined" role="region"
+            aria-label="Document table" tabIndex={0} sx={{ maxWidth: '100%', minHeight: 240, maxHeight: 'clamp(240px, 60dvh, 720px)', overflow: 'auto' }}>
+            <Table stickyHeader aria-label="Document library" sx={{ tableLayout: 'fixed', minWidth: tableMinWidth }}>
               <colgroup>
                 {columnWidths.map((width, index) => <col key={index} style={{ width }} />)}
               </colgroup>
@@ -214,27 +392,29 @@ export function DocumentLibrary() {
                   <TableCell>Document</TableCell>
                   <TableCell>Size</TableCell>
                   <TableCell>Status</TableCell>
-                  <TableCell align="center">Actions</TableCell>
+                  <TableCell align="right">Actions</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {documents.map(document => (
                   <TableRow key={document.id} hover>
-                    <TableCell component="th" scope="row" sx={{ overflowWrap: 'anywhere' }}>
-                      {document.name}
-                      {document.relative_path && (
-                        <Typography variant="body2" color="text.secondary">{document.relative_path}</Typography>
-                      )}
+                    <TableCell component="th" scope="row">
+                      <Stack direction="row" spacing={1.5} alignItems="flex-start">
+                        <DocumentFormatBadge format={document.format} />
+                        <Box sx={{ minWidth: 0 }}><Typography variant="body2" title={document.name} sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{document.name}</Typography>
+                          {document.relative_path && <Typography variant="body2" title={document.relative_path} color="text.secondary" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{document.relative_path}</Typography>}
+                        </Box>
+                      </Stack>
                     </TableCell>
-                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{fileSize(document.size)}</TableCell>
-                    <TableCell sx={{ overflowWrap: 'anywhere' }}>
+                    <TableCell sx={{ whiteSpace: 'nowrap', fontFamily: 'var(--docuvault-mono)' }}>{fileSize(document.size)}</TableCell>
+                    <TableCell>
                       <Chip label={
                         document.status === 'processing' && document.processing_stage
                           ? stageLabels[document.processing_stage]
                           : statusLabels[document.status]
-                      } size="small" sx={{ maxWidth: '100%' }}
+                      } size="small" sx={{ maxWidth: '100%', '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis' } }}
                         color={document.status === 'ready' ? 'success' : document.status === 'failed' ? 'error' : 'default'} />
-                      {document.error && <Typography variant="body2" color="error">{document.error}</Typography>}
+                      {document.error && <Typography variant="body2" color="error" title={document.error} sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{document.error}</Typography>}
                     </TableCell>
                     <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                       <Stack direction="row" spacing={0.5} justifyContent="flex-end">
@@ -276,8 +456,13 @@ export function DocumentLibrary() {
                 ))}
               </TableBody>
             </Table>
+            {pageLoading && <LinearProgress aria-label="Loading more documents" />}
+            {hasMore && !loadError && <Box ref={sentinel} sx={{ textAlign: 'center', py: 1 }}>
+              <Tooltip title="Load more documents"><span><IconButton aria-label="Load more documents" onClick={() => void loadMore()} disabled={pageLoading || busy}><DocumentActionIcon name="more" /></IconButton></span></Tooltip>
+            </Box>}
           </TableContainer>
         )}
+        {!!documents?.length && <Typography color="text.secondary">Showing {documents.length} of {total} documents</Typography>}
       </Stack>
 
       <Dialog open={showImportDetails} onClose={() => setShowImportDetails(false)} fullWidth maxWidth="sm">

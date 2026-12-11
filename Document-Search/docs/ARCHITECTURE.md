@@ -1,6 +1,8 @@
 # Architecture
 
-One FastAPI application hosts the HTTP API and one ingestion worker. The React application has a document library, with search and search history planned. Services bind to loopback for local development.
+One FastAPI application hosts the HTTP API and one ingestion worker. The React application has a document library, search and search history. Services bind to loopback for local development.
+
+The frontend exposes `/dashboard`, `/documents`, and `/search` using browser history navigation. The dashboard reads existing health, document-count and search-history APIs. Search and history use tabs within a responsive workspace, with the selected tab stored in the URL query string. Search results can open a side-by-side document preview. The default search mode is selected by the application, and API clients retain their existing mode options. A static hosting server must fall back to the SPA entry point for frontend routes.
 
 ```mermaid
 flowchart LR
@@ -16,7 +18,7 @@ flowchart LR
     API --> OS
 ```
 
-PostgreSQL owns document IDs, metadata, file references, hashes, job state, and planned search history. Managed files hold originals and extracted preview text. The OpenSearch index is rebuildable from managed originals and document metadata. Changes to the embedding model or chunking rules require reindexing.
+PostgreSQL owns document IDs, metadata, file references, hashes, job state, and search history. Managed files hold originals and extracted preview text. The OpenSearch index is rebuildable from managed originals and document metadata. Changes to the embedding model or chunking rules require reindexing.
 
 ## Ingestion and deletion
 
@@ -34,9 +36,11 @@ Chunk size and overlap are configured in BGE tokens. Docling preserves headings 
 
 Store searchable text, normalized 768-dimensional embeddings, document and chunk IDs, and locators in OpenSearch. Restrict BM25 and cosine k-NN candidate retrieval to document IDs that PostgreSQL marks Ready, then recheck status before returning results. The local implementation supports up to 65,536 Ready IDs per request. Filter semantic candidates by the configurable OpenSearch k-NN minimum score before fusion; the initial value is calibrated on the small local evaluation, not guaranteed for other corpora. Fuse by chunk ID in FastAPI with equal-weight RRF, using rank positions starting at one, a starting rank constant of 60, and chunk ID to break ties. Use a PDF page and text excerpt, or a DOCX/TXT location in extracted text, as the source locator. Use bounded candidate and context sizes.
 
-The backend initializes the pinned BGE model on a background thread and serializes model loading with a shared lock. It resolves a complete pinned local snapshot without a remote model check when available; an uncached model can still be downloaded. `/api/v1/health` exposes `embedding_model` as `loading`, `ready`, or `failed`, while its overall dependency status continues to report PostgreSQL and OpenSearch. Keyword search remains available during model initialization. Semantic and hybrid requests receive an actionable 503 until the model is ready; the search page displays the loading state.
+The backend initializes the pinned BGE model on a background thread and serializes model loading with a shared lock. It attempts a local-only load first; an uncached model can still be downloaded. `/api/v1/health` exposes `embedding_model` as `loading`, `ready`, or `failed`, while its overall dependency status continues to report PostgreSQL and OpenSearch. Keyword search remains available through the API during model initialization. Semantic and hybrid requests receive an actionable 503 until the model is ready; the Search page uses Hybrid and displays the loading state.
 
-Search history will store completed queries and timestamps in PostgreSQL. Rerunning an entry uses the normal search service and the current index.
+Optional hybrid reranking uses `cross-encoder/ms-marco-MiniLM-L6-v2` at revision `233902d25c440f23af6f7d6e94d2946bac0bee0a`. When enabled, a second background initializer loads the model using the local cache first. Its `rerank_model` health field reports `loading`, `ready`, `failed`, or `disabled`; keyword and semantic modes remain available while it initializes. The cross-encoder reorders a bounded prefix of fused chunks before grouping, keeping remaining chunks in their RRF order. Returned scores remain RRF scores; reranking affects order. No cross-encoder score cutoff is applied. Candidate limits and grouping can still affect document recall.
+
+Search history stores query text, mode, result count, elapsed time, and timestamp in PostgreSQL for the single-user application; it does not store passages or vectors. Successful first-page searches schedule an independent best-effort history write after the response. Requests may set `record_history` to false; the frontend uses this for automatic draft searches so only explicit searches enter history. The frontend assigns a new `execution_id` to each intentional search and reuses it for a retry and later pages. Its unique history ID deduplicates first-page retries; clients that omit the optional ID cannot deduplicate a retried request. Failed or invalid searches and pages after the first are not recorded. A history-write failure is logged without changing a successful search response. Rerunning an entry creates a new execution and uses the current index.
 
 ## HTTP interface
 
@@ -46,7 +50,10 @@ All routes use the `/api/v1` prefix. JSON responses use typed schemas and consis
 |---|---|
 | `GET /health` | Report application and dependency readiness. |
 | `POST /documents`, `GET /documents` | Accept a multipart upload with optional `relative_path` and return its ID and status, or list documents with processing state. |
+| `GET /documents/paged` | Return a bounded document page with total count and whether more items remain. Optional `search` matches name or relative path, and repeated `status` and `formats` values narrow the page. The existing unpaged list remains available. |
 | `GET /documents/{id}` | Return document metadata and processing status. |
 | `GET /documents/{id}/preview`, `GET /documents/{id}/download` | Serve inline PDF or plain extracted text for preview, and the original for download. |
 | `DELETE /documents/{id}`, `POST /documents/{id}/retry` | Request deletion or requeue a failed document. |
-| `POST /search` | Accept query, mode, page, and page size. Return ranked documents and matching chunks, scores, locators, elapsed time, and the bounded candidate limit. |
+| `POST /search` | Accept query, mode, page, page size, optional `document_ids`, and optional `formats`. Return ranked documents and matching chunks, scores, locators, elapsed time, and the bounded candidate limit. Filters restrict retrieval to ready documents before ranking. |
+| `GET /search-history` | List history with pagination, query/mode/date filters and newest/oldest ordering. Date filters use UTC. |
+| `DELETE /search-history/{id}`, `DELETE /search-history` | Delete one entry or clear application history. |

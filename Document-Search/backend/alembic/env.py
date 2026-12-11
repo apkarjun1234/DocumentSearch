@@ -2,6 +2,7 @@ from alembic import context
 from app.config import Settings
 from app.db import make_engine
 from app.documents.model import Document
+from app.search.history import SearchHistory  # noqa: F401
 
 database_url = Settings().database_url
 target_metadata = Document.metadata

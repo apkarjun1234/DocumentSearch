@@ -3,21 +3,24 @@ import re
 from collections import defaultdict
 from time import perf_counter
 from typing import Literal
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, BackgroundTasks, Request
 from opensearchpy import NotFoundError, OpenSearchException
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.documents.chunks import embedding_model
+from app.documents.formats import FORMATS
 from app.documents.http import DocumentRoute, error
 from app.documents.model import Document
+from app.search.history import record_history
 from app.search.rerank import rerank
 
 router = APIRouter(prefix="/api/v1", tags=["search"], route_class=DocumentRoute)
 RANK_CONSTANT = 60
+DOCUMENT_FORMATS = frozenset(fmt.name for fmt in FORMATS)
 SOURCE_FIELDS = [
     "document_id",
     "chunk_id",
@@ -34,6 +37,10 @@ class SearchRequest(BaseModel):
     mode: Literal["keyword", "semantic", "hybrid"] = "hybrid"
     page: int = Field(default=1, ge=1, le=100)
     page_size: int = Field(default=10, ge=1, le=50)
+    execution_id: UUID | None = None
+    document_ids: list[UUID] | None = Field(default=None, max_length=65536)
+    formats: list[str] | None = Field(default=None, max_length=64)
+    record_history: bool = True
 
     @field_validator("query")
     @classmethod
@@ -42,6 +49,19 @@ class SearchRequest(BaseModel):
         if not value:
             raise ValueError("Enter a search query.")
         return value
+
+    @field_validator("formats")
+    @classmethod
+    def clean_formats(cls, value: list[str] | None) -> list[str] | None:
+        if value is None:
+            return None
+        cleaned = [item.strip().lower() for item in value if item.strip()]
+        unsupported = sorted(set(cleaned) - DOCUMENT_FORMATS)
+        if unsupported:
+            raise ValueError(
+                "Unsupported format filter: " + ", ".join(unsupported) + "."
+            )
+        return cleaned or None
 
 
 class MatchingChunk(BaseModel):
@@ -121,8 +141,7 @@ def keyword_query(query: str) -> dict:
     }
 
 
-@router.post("/search", response_model=SearchResponse)
-def search(payload: SearchRequest, request: Request) -> SearchResponse:
+def execute_search(payload: SearchRequest, request: Request) -> SearchResponse:
     started = perf_counter()
     model_status = getattr(request.app.state, "embedding_status", "ready")
     if payload.mode != "keyword" and model_status != "ready":
@@ -134,9 +153,7 @@ def search(payload: SearchRequest, request: Request) -> SearchResponse:
         raise error(503, "model_" + model_status, message)
     client = request.app.state.search_client
     settings = request.app.state.settings
-    if payload.mode == "hybrid" and getattr(
-        settings, "search_rerank_enabled", False
-    ):
+    if payload.mode == "hybrid" and getattr(settings, "search_rerank_enabled", False):
         status = getattr(request.app.state, "rerank_status", "loading")
         if status != "ready":
             raise error(
@@ -147,13 +164,22 @@ def search(payload: SearchRequest, request: Request) -> SearchResponse:
     index = settings.opensearch_documents_index
     limit = settings.search_candidate_limit
     with Session(request.app.state.engine) as session:
-        eligible = [str(value) for value in session.scalars(
-            select(Document.id).where(Document.status == "ready")
-        )]
+        eligible_query = select(Document.id).where(Document.status == "ready")
+        if payload.document_ids:
+            eligible_query = eligible_query.where(
+                Document.id.in_(payload.document_ids)
+            )
+        if payload.formats:
+            eligible_query = eligible_query.where(Document.format.in_(payload.formats))
+        eligible = [str(value) for value in session.scalars(eligible_query)]
     if not eligible:
         return SearchResponse(
-            results=[], total=0, page=payload.page, page_size=payload.page_size,
-            took_ms=round((perf_counter() - started) * 1000, 2), candidate_limit=limit,
+            results=[],
+            total=0,
+            page=payload.page,
+            page_size=payload.page_size,
+            took_ms=round((perf_counter() - started) * 1000, 2),
+            candidate_limit=limit,
         )
     # OpenSearch's default index.max_terms_count is 65536. Fail explicitly rather
     # than silently dropping Ready documents when a local library exceeds it.
@@ -179,10 +205,12 @@ def search(payload: SearchRequest, request: Request) -> SearchResponse:
                 body={
                     "size": limit,
                     "_source": SOURCE_FIELDS,
-                    "query": {"bool": {
-                        "must": [keyword_query(payload.query)],
-                        "filter": [eligibility],
-                    }},
+                    "query": {
+                        "bool": {
+                            "must": [keyword_query(payload.query)],
+                            "filter": [eligibility],
+                        }
+                    },
                 },
             )
             rankings.append(keyword["hits"]["hits"])
@@ -204,9 +232,15 @@ def search(payload: SearchRequest, request: Request) -> SearchResponse:
                     "size": limit,
                     "_source": SOURCE_FIELDS,
                     "min_score": settings.search_semantic_min_score,
-                    "query": {"knn": {"embedding": {
-                        "vector": vector, "k": limit, "filter": eligibility,
-                    }}},
+                    "query": {
+                        "knn": {
+                            "embedding": {
+                                "vector": vector,
+                                "k": limit,
+                                "filter": eligibility,
+                            }
+                        }
+                    },
                 },
             )
             rankings.append(semantic["hits"]["hits"])
@@ -226,9 +260,7 @@ def search(payload: SearchRequest, request: Request) -> SearchResponse:
         if payload.mode == "hybrid"
         else (rankings[0] if rankings else [])
     )
-    if payload.mode == "hybrid" and getattr(
-        settings, "search_rerank_enabled", False
-    ):
+    if payload.mode == "hybrid" and getattr(settings, "search_rerank_enabled", False):
         try:
             hits = rerank(payload.query, hits, settings.search_rerank_limit)
         except (OSError, RuntimeError) as exc:
@@ -289,3 +321,21 @@ def search(payload: SearchRequest, request: Request) -> SearchResponse:
             took_ms=round((perf_counter() - started) * 1000, 2),
             candidate_limit=limit,
         )
+
+
+@router.post("/search", response_model=SearchResponse)
+def search(
+    payload: SearchRequest, request: Request, tasks: BackgroundTasks
+) -> SearchResponse:
+    result = execute_search(payload, request)
+    if payload.page == 1 and payload.record_history:
+        tasks.add_task(
+            record_history,
+            request.app.state.engine,
+            payload.execution_id or uuid4(),
+            payload.query,
+            payload.mode,
+            result.total,
+            result.took_ms,
+        )
+    return result

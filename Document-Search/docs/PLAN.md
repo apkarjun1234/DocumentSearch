@@ -40,9 +40,9 @@ The MVP covers document ingestion, hybrid search, and search history. AI chatbot
 
 - **Objective and scope.** Keep a record of completed searches for the local user.
 - **Dependencies.** Verified Phase 4 search.
-- **Deliverables.** PostgreSQL search history and controls to view, rerun, remove, or clear past queries.
+- **Deliverables.** PostgreSQL search history, paginated and filtered API, recent searches, and controls to view, rerun, remove, or clear past queries.
 - **Acceptance criteria.** History survives refresh. Rerunning an entry uses the current index. Removal and clearing persist.
-- **Verification.** Run searches, reload, rerun an entry after changing the index, and verify individual removal and clearing.
+- **Verification.** Run successful and failed searches, check idempotent retries and pagination, reload and restart, rerun an entry after changing the index, and verify filtering, individual removal, clearing, and search behavior when a history write fails. Record remaining browser and restart checks before completion.
 
 ## 6. Integration, Testing and Documentation
 
