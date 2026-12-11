@@ -30,7 +30,7 @@ const stageLabels = {
   indexing: 'Writing to OpenSearch',
 } as const
 
-const columnWidths = [272, 96, 180, 100, 168]
+const columnWidths = [300, 96, 180, 168]
 const tableMinWidth = columnWidths.reduce((total, width) => total + width, 0)
 const pageSize = 20
 type DocumentPage = { items: DocumentInfo[]; total: number; offset: number; has_more: boolean }
@@ -392,8 +392,8 @@ export function DocumentLibrary() {
                   <TableCell>Document</TableCell>
                   <TableCell>Size</TableCell>
                   <TableCell>Status</TableCell>
-                  <TableCell>Format</TableCell>
-                  <TableCell align="right">Actions</TableCell>
+                  {/* <TableCell>Format</TableCell> */}
+                  <TableCell align="center">Actions</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -417,9 +417,9 @@ export function DocumentLibrary() {
                         color={document.status === 'ready' ? 'success' : document.status === 'failed' ? 'error' : 'default'} />
                       {document.error && <Typography variant="body2" color="error" title={document.error} sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{document.error}</Typography>}
                     </TableCell>
-                    <TableCell><Chip size="small" variant="outlined" label={document.format.toUpperCase()} /></TableCell>
-                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-                      <Stack direction="row" spacing={0.5} justifyContent="flex-end">
+                    {/* <TableCell><Chip size="small" variant="outlined" label={document.format.toUpperCase()} /></TableCell> */}
+                    <TableCell align="center" sx={{ whiteSpace: 'nowrap' }}>
+                      <Stack direction="row" spacing={0.5} justifyContent="center">
                         {document.status === 'failed' ? (
                           <Tooltip title="Retry">
                             <span>
