@@ -17,8 +17,8 @@ The application serves one person working with a local collection of English-lan
 - Search results open the correct source locations. Deleting a document removes it from subsequent search results.
 - Search history survives a browser refresh. Rerunning a query uses the current index.
 
-AI chatbot features, RAG answer generation, saved chat, authentication, RBAC, OCR, external cloud connectors, advanced reranking, application caching, and production deployment are outside the MVP. Document processing and embeddings run locally. See the [architecture](ARCHITECTURE.md) and [verification plan](PLAN.md).
+Authentication, RBAC, OCR, external cloud connectors, production deployment, and saved chat templates are outside the current MVP. Document processing and embeddings run locally. See the [architecture](ARCHITECTURE.md) and [verification plan](PLAN.md).
 
 ## AI chat scope
 
-The approved expanded scope includes local Ollama inference with Qwen3 4B, retrieval-grounded streaming answers, validated citations, and persistent single-user conversations. Chat uses the existing Ready document search index and does not write internal retrievals to ordinary search history.
+The approved scope includes local Ollama inference with Qwen3 4B, retrieval-grounded streaming answers, validated citations, and persistent single-user conversations. Chat uses the existing Ready document search index and does not write internal retrievals to ordinary search history. Conversation and message history persist in PostgreSQL; citations snapshot chunk and source metadata so references remain meaningful after a source file is removed.

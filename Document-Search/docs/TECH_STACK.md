@@ -29,4 +29,4 @@ Start with one ingestion worker and bounded embedding batches. Measure peak RAM,
 
 ## Approved AI chat additions
 
-Ollama provides local inference for the installed `qwen3:4b` model. The FastAPI backend streams responses to React using SSE. Chat rendering uses react-markdown and remark-gfm; raw HTML remains disabled.
+Ollama provides local inference for the installed `qwen3:4b` model through a reusable async HTTPX provider. The FastAPI backend streams responses to React using SSE. Chat rendering uses react-markdown and remark-gfm; raw HTML remains disabled. Conversations and message/source snapshots use the existing PostgreSQL, SQLAlchemy, and Alembic stack. Retrieval uses the existing hybrid OpenSearch service and BGE model; chat does not add a second vector store or write normal search history.

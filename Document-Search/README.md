@@ -97,7 +97,7 @@ curl.exe -fsS http://127.0.0.1:8000/api/v1/health/live
 curl.exe -fsS http://127.0.0.1:5173/api/v1/health
 ```
 
-Liveness returns HTTP 200 when FastAPI is running. Readiness returns HTTP 200 when PostgreSQL answers `SELECT 1` and OpenSearch reports a green or yellow cluster. An unavailable dependency produces HTTP 503 with both dependency flags. Confirm that the UI reports the same state and that `alembic current` reports `0008_search_history (head)`.
+Liveness returns HTTP 200 when FastAPI is running. Readiness returns HTTP 200 when PostgreSQL answers `SELECT 1` and OpenSearch reports a green or yellow cluster. An unavailable dependency produces HTTP 503 with both dependency flags. Confirm that the UI reports the same state and that `alembic current` reports the current repository head.
 
 Run `uv run --locked ruff check .` and `uv run --locked python -m pytest -q` from `backend/`, and `npm run lint` and `npm run build` from `frontend/`. Stop the development servers with Ctrl+C. From the repository root, `docker compose down` stops OpenSearch and preserves its data volume.
 
@@ -116,5 +116,11 @@ The browser folder import was verified in Edge with nested PDF and TXT files, ca
 6. AI Chatbot Integration
 7. Integration, Testing and Documentation
 
-AI chat uses local Ollama/Qwen3 and existing hybrid retrieval; no paid AI API is required. See the [implementation plan](docs/PLAN.md).
+AI chat uses local Ollama/Qwen3 and existing hybrid retrieval; no paid AI API is required. See the [implementation plan](docs/PLAN.md) and [AI Chat verification record](docs/AI_CHAT_VERIFICATION.md).
+
+## AI Chat
+
+Open **AI Chat** from the application navigation. Conversations and messages persist in PostgreSQL. Chat retrieves current Ready-document passages through the existing Hybrid search service, streams local Ollama output over SSE, validates `[S#]` citations against the retrieved passages, and stores source snapshots with the assistant response. Search history is not written for internal RAG retrieval. The chat API supports conversation list/filter, create/read/rename/delete/clear, paged messages, send/stream, cancel, retry, regenerate, and source retrieval; see [architecture](docs/ARCHITECTURE.md#ai-chat-and-grounded-retrieval).
+
+AI Chat requires `AI_CHAT_ENABLED=true`, a reachable `OLLAMA_BASE_URL`, and the configured `OLLAMA_MODEL` (default `qwen3:4b`) already available locally. The application does not download the generation model automatically. `/api/v1/chat/status` reports Ollama and model availability. If the model is unavailable, document management and keyword search remain available, while chat generation reports an error.
 

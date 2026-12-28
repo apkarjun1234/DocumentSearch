@@ -90,6 +90,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.search_client = search
     application.state.settings = settings
     application.state.chat_locks = {}
+    application.state.chat_generations = {}
     application.state.chat_semaphore = asyncio.Semaphore(
         settings.ai_max_concurrent_generations
     )

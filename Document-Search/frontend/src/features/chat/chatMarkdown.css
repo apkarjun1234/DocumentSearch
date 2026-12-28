@@ -1,0 +1,87 @@
+/* Scoped polish for the DocuVault AI Chat workspace */
+
+@keyframes dv-caret-blink {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0; }
+}
+
+@keyframes dv-pulse-dot {
+  0%, 100% { opacity: 0.55; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
+
+.chat-streaming-caret::after {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 15px;
+  margin-left: 3px;
+  vertical-align: -2px;
+  border-radius: 2px;
+  background-color: var(--dv-brand);
+  animation: dv-caret-blink 0.95s steps(1, end) infinite;
+}
+
+.chat-status-dot-pulse {
+  animation: dv-pulse-dot 1.8s ease-in-out infinite;
+}
+
+.chat-scroll-region {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(94, 110, 101, 0.28) transparent;
+}
+
+.chat-scroll-region::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.chat-scroll-region::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.chat-scroll-region::-webkit-scrollbar-thumb {
+  background-color: rgba(94, 110, 101, 0.24);
+  border-radius: 999px;
+}
+
+.chat-scroll-region::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(94, 110, 101, 0.42);
+}
+
+.chat-message-group:hover .chat-message-actions,
+.chat-message-group:focus-within .chat-message-actions {
+  opacity: 1;
+}
+
+.chat-message-actions {
+  opacity: 0.72;
+  transition: opacity 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .chat-user-group .chat-message-actions {
+    opacity: 0;
+  }
+  .chat-user-group:hover .chat-message-actions,
+  .chat-user-group:focus-within .chat-message-actions {
+    opacity: 1;
+  }
+}
+
+.chat-suggestion-card:hover .chat-suggestion-arrow {
+  opacity: 1;
+  transform: translateX(2px);
+}
+
+.chat-suggestion-arrow {
+  opacity: 0.35;
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-streaming-caret::after,
+  .chat-status-dot-pulse {
+    animation: none;
+  }
+}

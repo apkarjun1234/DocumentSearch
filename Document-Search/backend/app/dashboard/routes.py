@@ -75,22 +75,29 @@ def dashboard_summary(
 
     with Session(request.app.state.engine, expire_on_commit=False) as session:
         eligible = Document.status != "deleting"
-        total_documents = session.scalar(
-            select(func.count()).select_from(Document).where(eligible)
-        ) or 0
-        storage_bytes = session.scalar(
-            select(func.coalesce(func.sum(Document.size), 0))
-            .select_from(Document)
-            .where(eligible)
-        ) or 0
+        total_documents = (
+            session.scalar(select(func.count()).select_from(Document).where(eligible))
+            or 0
+        )
+        storage_bytes = (
+            session.scalar(
+                select(func.coalesce(func.sum(Document.size), 0))
+                .select_from(Document)
+                .where(eligible)
+            )
+            or 0
+        )
 
         def count_created_since(start: datetime, end: datetime | None = None) -> int:
             conditions = [eligible, Document.created_at >= start]
             if end is not None:
                 conditions.append(Document.created_at < end)
-            return session.scalar(
-                select(func.count()).select_from(Document).where(*conditions)
-            ) or 0
+            return (
+                session.scalar(
+                    select(func.count()).select_from(Document).where(*conditions)
+                )
+                or 0
+            )
 
         uploaded_today = count_created_since(today_start, tomorrow_start)
         uploaded_this_month = count_created_since(month_start_dt, tomorrow_start)
@@ -98,16 +105,22 @@ def dashboard_summary(
             datetime.combine(today - timedelta(days=6), time.min, tzinfo=UTC),
             tomorrow_start,
         )
-        processing_count = session.scalar(
-            select(func.count())
-            .select_from(Document)
-            .where(eligible, Document.status.in_(("queued", "processing")))
-        ) or 0
-        failed_count = session.scalar(
-            select(func.count())
-            .select_from(Document)
-            .where(eligible, Document.status == "failed")
-        ) or 0
+        processing_count = (
+            session.scalar(
+                select(func.count())
+                .select_from(Document)
+                .where(eligible, Document.status.in_(("queued", "processing")))
+            )
+            or 0
+        )
+        failed_count = (
+            session.scalar(
+                select(func.count())
+                .select_from(Document)
+                .where(eligible, Document.status == "failed")
+            )
+            or 0
+        )
 
         format_rows = session.execute(
             select(

@@ -1,4 +1,5 @@
-from collections.abc import AsyncIterator
+import json
+from collections.abc import AsyncIterator, Callable
 
 import httpx
 
@@ -6,13 +7,28 @@ import httpx
 class ReasoningFilter:
     """Remove Qwen ``<think>`` blocks, including tags split across stream chunks."""
 
-    def __init__(self) -> None:
+    def __init__(self, *, expect_unmarked_preamble: bool = False) -> None:
         self.pending = ""
         self.in_reasoning = False
+        self.classifying_prefix = expect_unmarked_preamble
 
     def feed(self, fragment: str) -> str:
         self.pending += fragment
         visible: list[str] = []
+        if self.classifying_prefix:
+            openings = [
+                (position, marker)
+                for marker in ("<think>", "</think>")
+                if (position := self.pending.find(marker)) >= 0
+            ]
+            if not openings:
+                return ""
+            position, marker = min(openings, key=lambda match: match[0])
+            self.pending = self.pending[position + len(marker) :]
+            self.in_reasoning = marker == "<think>"
+            self.classifying_prefix = False
+            if self.in_reasoning:
+                return ""
         while self.pending:
             marker = "</think>" if self.in_reasoning else "<think>"
             position = self.pending.find(marker)
@@ -55,6 +71,12 @@ class OllamaProvider:
         self.context_window, self.output_tokens = context_window, output_tokens
         self.client = httpx.AsyncClient(timeout=httpx.Timeout(timeout))
 
+    def _uses_thinking_channel(self) -> bool:
+        name = self.model.casefold()
+        return name.startswith(("qwen3", "deepseek-r1", "qwq")) and (
+            "instruct" not in name
+        )
+
     async def status(self) -> dict:
         try:
             response = await self.client.get(f"{self.base_url}/api/tags", timeout=5)
@@ -68,39 +90,67 @@ class OllamaProvider:
         except (httpx.HTTPError, ValueError):
             return {"available": False, "model": self.model, "model_available": False}
 
-    async def stream(self, messages: list[dict]) -> AsyncIterator[str]:
-        reasoning_filter = ReasoningFilter()
+    async def stream(
+        self,
+        messages: list[dict],
+        on_progress: Callable[[str, int], None] | None = None,
+    ) -> AsyncIterator[str]:
+        uses_thinking = self._uses_thinking_channel()
+        reasoning_filter = ReasoningFilter(expect_unmarked_preamble=uses_thinking)
+        strip_leading = True
+        hidden_chunks = 0
+
+        def visible_text(fragment: str) -> str:
+            nonlocal strip_leading
+            if strip_leading:
+                fragment = fragment.lstrip()
+                if fragment:
+                    strip_leading = False
+            return fragment
+
+        payload: dict = {
+            "model": self.model,
+            "messages": messages,
+            "stream": True,
+            "keep_alive": self.keep_alive,
+            "options": {
+                "temperature": self.temperature,
+                "num_ctx": self.context_window,
+                "num_predict": self.output_tokens,
+            },
+        }
+        if uses_thinking:
+            # Qwen3 on Ollama 0.40 can emit an orphan </think> before its
+            # answer. ReasoningFilter holds the unmarked prefix and discards
+            # it when that boundary arrives.
+            payload["think"] = False
+
         async with self.client.stream(
             "POST",
             f"{self.base_url}/api/chat",
-            json={
-                "model": self.model,
-                "messages": messages,
-                "stream": True,
-                "think": False,
-                "keep_alive": self.keep_alive,
-                "options": {
-                    "temperature": self.temperature,
-                    "num_ctx": self.context_window,
-                    "num_predict": self.output_tokens,
-                },
-            },
+            json=payload,
         ) as response:
             response.raise_for_status()
             async for line in response.aiter_lines():
                 if not line:
                     continue
-                import json
-
                 part = json.loads(line)
-                text = part.get("message", {}).get("content", "")
+                message = part.get("message", {})
+                if message.get("thinking"):
+                    hidden_chunks += 1
+                    if on_progress is not None:
+                        on_progress("thinking", hidden_chunks)
+                text = message.get("content", "")
                 if text:
-                    visible = reasoning_filter.feed(text)
+                    visible = visible_text(reasoning_filter.feed(text))
                     if visible:
                         yield visible
+                    elif on_progress is not None:
+                        hidden_chunks += 1
+                        on_progress("thinking", hidden_chunks)
                 if part.get("done"):
                     break
-            tail = reasoning_filter.finish()
+            tail = visible_text(reasoning_filter.finish())
             if tail:
                 yield tail
 

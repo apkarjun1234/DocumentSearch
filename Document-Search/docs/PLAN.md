@@ -46,16 +46,8 @@ The approved application scope covers document ingestion, hybrid search, search 
 
 ## 6. AI Chatbot Integration
 
-- **Objective and scope.** Verify the complete local workflow, regression coverage, and CPU resource use.
-- **Dependencies.** Phases 1–5.
-- **Deliverables.** Repeatable smoke checklist, benchmark observations, updated README, and completion evidence in the progress log.
-- **Acceptance criteria.** A clean Windows setup completes the workflows across all three formats. Failures surface clearly, recovery works, and earlier phase checks still pass.
-- **Verification.** Run backend, frontend, and integration checks. Walk through upload and folder import, preview and download, hybrid search, search history, restart recovery, and deletion. Record timings, peak memory, disk usage, and remaining limitations.
-
-### Phase 6 acceptance and verification
-
 - **Objective and scope.** Add local Ollama Qwen3 4B chat using existing hybrid retrieval, persistent conversations, validated citations, and SSE streaming.
-- **Dependencies.** Phases 1?5, PostgreSQL, OpenSearch, and an already installed Ollama model.
+- **Dependencies.** Phases 1–5, PostgreSQL, OpenSearch, and an already installed Ollama model.
 - **Deliverables.** Ollama settings and provider, chat tables and APIs, RAG context assembly, conversation UI, source preview, and verification record.
 - **Acceptance criteria.** Conversations persist and remain isolated; responses use current Ready document evidence; citations match returned sources; cancellation/retry is reliable; existing library, search, and history behavior remains intact.
 - **Verification.** Use actual Ollama and indexed documents for grounded, follow-up, multi-document, insufficient-evidence and citation checks. Verify SSE cancellation, migration, persistence, UI workflows, responsiveness, and all existing regressions.

@@ -10,6 +10,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -53,10 +54,17 @@ class ChatMessage(Base):
             "created_at",
             "id",
         ),
+        UniqueConstraint(
+            "conversation_id", "request_id", name="uq_chat_message_request"
+        ),
     )
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
     conversation_id: Mapped[UUID] = mapped_column(
         ForeignKey("chat_conversations.id", ondelete="CASCADE"), nullable=False
+    )
+    request_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    parent_message_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("chat_messages.id", ondelete="SET NULL"), nullable=True
     )
     role: Mapped[str] = mapped_column(String(12), nullable=False)
     content: Mapped[str] = mapped_column(Text, nullable=False, default="")
@@ -91,7 +99,9 @@ class ChatMessageSource(Base):
     chunk_id: Mapped[str] = mapped_column(String(200), nullable=False)
     source_identifier: Mapped[str] = mapped_column(String(8), nullable=False)
     document_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    document_format: Mapped[str | None] = mapped_column(String(8))
     page_number: Mapped[int | None] = mapped_column(Integer)
+    section_name: Mapped[str | None] = mapped_column(String(500))
     source_excerpt: Mapped[str] = mapped_column(Text, nullable=False)
     relevance_score: Mapped[float] = mapped_column(Float, nullable=False)
     source_order: Mapped[int] = mapped_column(Integer, nullable=False)
