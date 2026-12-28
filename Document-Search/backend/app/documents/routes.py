@@ -1,11 +1,13 @@
-﻿from collections.abc import Iterator
-from datetime import datetime
+from collections.abc import Iterator
+from datetime import UTC, date, datetime, time, timedelta
+from html import escape
+from io import BytesIO
 from pathlib import Path
 from typing import Annotated, BinaryIO
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Form, Query, Request, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
@@ -51,6 +53,72 @@ def clean_filters(
             f"Unsupported {label} filter: {', '.join(unsupported)}.",
         )
     return cleaned or None
+
+
+def document_conditions(
+    search: str | None,
+    status: list[str] | None,
+    formats: list[str] | None,
+    from_date: date | None,
+    to_date: date | None,
+):
+    if from_date and to_date and from_date > to_date:
+        raise error(
+            422, "invalid_date_range", "From Date must not be later than To Date."
+        )
+    conditions = [Document.status != "deleting"]
+    if search and search.strip():
+        pattern = contains_pattern(search.strip())
+        conditions.append(
+            or_(
+                Document.name.ilike(pattern, escape="\\"),
+                Document.relative_path.ilike(pattern, escape="\\"),
+            )
+        )
+    statuses = clean_filters(status, DOCUMENT_STATUSES, "status")
+    if statuses:
+        conditions.append(Document.status.in_(statuses))
+    document_formats = clean_filters(formats, DOCUMENT_FORMATS, "format")
+    if document_formats:
+        conditions.append(Document.format.in_(document_formats))
+    if from_date:
+        conditions.append(
+            Document.created_at >= datetime.combine(from_date, time.min, tzinfo=UTC)
+        )
+    if to_date:
+        conditions.append(
+            Document.created_at
+            < datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=UTC)
+        )
+    return conditions
+
+
+def filtered_document_statement(
+    search: str | None,
+    status: list[str] | None,
+    formats: list[str] | None,
+    from_date: date | None,
+    to_date: date | None,
+):
+    return select(Document).where(
+        *document_conditions(search, status, formats, from_date, to_date)
+    )
+
+
+def export_parameters(
+    search: str | None,
+    status: list[str] | None,
+    formats: list[str] | None,
+    from_date: date | None,
+    to_date: date | None,
+) -> dict[str, object]:
+    return {
+        "search": search,
+        "status": status,
+        "formats": formats,
+        "from_date": from_date,
+        "to_date": to_date,
+    }
 
 
 class DocumentView(BaseModel):
@@ -181,36 +249,215 @@ def list_documents_paged(
     search: Annotated[str | None, Query(max_length=255)] = None,
     status: Annotated[list[str] | None, Query()] = None,
     formats: Annotated[list[str] | None, Query()] = None,
+    from_date: date | None = None,
+    to_date: date | None = None,
 ) -> DocumentPage:
-    conditions = [Document.status != "deleting"]
-    if search and search.strip():
-        pattern = contains_pattern(search.strip())
-        conditions.append(
-            or_(
-                Document.name.ilike(pattern, escape="\\"),
-                Document.relative_path.ilike(pattern, escape="\\"),
-            )
-        )
-    statuses = clean_filters(status, DOCUMENT_STATUSES, "status")
-    if statuses:
-        conditions.append(Document.status.in_(statuses))
-    document_formats = clean_filters(formats, DOCUMENT_FORMATS, "format")
-    if document_formats:
-        conditions.append(Document.format.in_(document_formats))
+    conditions = document_conditions(search, status, formats, from_date, to_date)
     total = (
-        session.scalar(
-            select(func.count()).select_from(Document).where(*conditions)
-        )
+        session.scalar(select(func.count()).select_from(Document).where(*conditions))
         or 0
     )
-    documents = list(session.scalars(
-        select(Document).where(*conditions)
-        .order_by(Document.created_at.desc(), Document.id)
-        .offset(offset).limit(limit)
-    ))
+    documents = list(
+        session.scalars(
+            select(Document)
+            .where(*conditions)
+            .order_by(Document.created_at.desc(), Document.id)
+            .offset(offset)
+            .limit(limit)
+        )
+    )
     return DocumentPage(
         items=[DocumentView.model_validate(document) for document in documents],
-        total=total, offset=offset, has_more=offset + len(documents) < total,
+        total=total,
+        offset=offset,
+        has_more=offset + len(documents) < total,
+    )
+
+
+def get_export_documents(session: Session, **filters: object) -> list[Document]:
+    statement = filtered_document_statement(**filters).order_by(
+        Document.created_at.desc(), Document.id
+    )
+    return list(session.scalars(statement))
+
+
+@router.get("/documents/export.xlsx")
+def export_documents_excel(
+    session: DbSession,
+    search: Annotated[str | None, Query(max_length=255)] = None,
+    status: Annotated[list[str] | None, Query()] = None,
+    formats: Annotated[list[str] | None, Query()] = None,
+    from_date: date | None = None,
+    to_date: date | None = None,
+) -> StreamingResponse:
+    import xlsxwriter
+
+    documents = get_export_documents(
+        session,
+        **export_parameters(search, status, formats, from_date, to_date),
+    )
+    output = BytesIO()
+    workbook = xlsxwriter.Workbook(output, {"in_memory": True})
+    worksheet = workbook.add_worksheet("Documents")
+    header = workbook.add_format(
+        {"bold": True, "bg_color": "#0B5D3B", "font_color": "#FFFFFF", "border": 0}
+    )
+    date_format = workbook.add_format({"num_format": "dd mmm yyyy"})
+    headers = [
+        "Document Name",
+        "Document Type",
+        "Date Created",
+        "File Size (bytes)",
+        "Status",
+        "Relative Path",
+    ]
+    for column, label in enumerate(headers):
+        worksheet.write(0, column, label, header)
+    worksheet.freeze_panes(1, 0)
+    worksheet.autofilter(0, 0, len(documents), len(headers) - 1)
+    widths = [42, 16, 20, 18, 16, 58]
+    for column, width in enumerate(widths):
+        worksheet.set_column(column, column, width)
+    for row, document in enumerate(documents, start=1):
+        created_at = document.created_at
+        excel_date = (
+            created_at.astimezone(UTC).replace(tzinfo=None)
+            if created_at.tzinfo
+            else created_at
+        )
+        worksheet.write_string(row, 0, document.name)
+        worksheet.write_string(row, 1, document.format.upper())
+        worksheet.write_datetime(row, 2, excel_date, date_format)
+        worksheet.write_number(row, 3, document.size)
+        worksheet.write_string(row, 4, document.status.title())
+        worksheet.write_string(row, 5, document.relative_path or "")
+    workbook.close()
+    output.seek(0)
+    filename = f"DocuVault_Documents_{date.today().isoformat()}.xlsx"
+    return StreamingResponse(
+        output,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.get("/documents/export.pdf")
+def export_documents_pdf(
+    session: DbSession,
+    search: Annotated[str | None, Query(max_length=255)] = None,
+    status: Annotated[list[str] | None, Query()] = None,
+    formats: Annotated[list[str] | None, Query()] = None,
+    from_date: date | None = None,
+    to_date: date | None = None,
+) -> StreamingResponse:
+    from reportlab.lib import colors
+    from reportlab.lib.enums import TA_CENTER
+    from reportlab.lib.pagesizes import landscape, letter
+    from reportlab.lib.styles import getSampleStyleSheet
+    from reportlab.lib.units import inch
+    from reportlab.platypus import (
+        LongTable,
+        Paragraph,
+        SimpleDocTemplate,
+        Spacer,
+        TableStyle,
+    )
+
+    documents = get_export_documents(
+        session,
+        **export_parameters(search, status, formats, from_date, to_date),
+    )
+    output = BytesIO()
+    report = SimpleDocTemplate(
+        output,
+        pagesize=landscape(letter),
+        rightMargin=0.4 * inch,
+        leftMargin=0.4 * inch,
+        topMargin=0.45 * inch,
+        bottomMargin=0.45 * inch,
+        title="DocuVault Documents",
+    )
+    styles = getSampleStyleSheet()
+    styles["Title"].alignment = TA_CENTER
+    styles["BodyText"].fontSize = 8
+    styles["BodyText"].leading = 10
+    applied_range = (
+        f"Date range: {from_date.isoformat() if from_date else 'Any'} to "
+        f"{to_date.isoformat() if to_date else 'Any'}"
+    )
+    story = [
+        Paragraph("DocuVault Documents", styles["Title"]),
+        Paragraph(
+            f"Exported {date.today().strftime('%d %b %Y')} · {applied_range}",
+            styles["Normal"],
+        ),
+        Spacer(1, 0.15 * inch),
+    ]
+    rows = [
+        [
+            "Document Name",
+            "Type",
+            "Date Created",
+            "File Size",
+            "Status",
+            "Relative Path",
+        ]
+    ]
+    for document in documents:
+        created_at = document.created_at
+        created_text = created_at.strftime("%d %b %Y")
+        rows.append(
+            [
+                Paragraph(escape(document.name), styles["BodyText"]),
+                document.format.upper(),
+                created_text,
+                f"{document.size:,} bytes",
+                document.status.title(),
+                Paragraph(escape(document.relative_path or ""), styles["BodyText"]),
+            ]
+        )
+    table = LongTable(
+        rows,
+        colWidths=[
+            2.2 * inch,
+            0.65 * inch,
+            1.0 * inch,
+            1.0 * inch,
+            0.8 * inch,
+            3.4 * inch,
+        ],
+        repeatRows=1,
+    )
+    table.setStyle(
+        TableStyle(
+            [
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0B5D3B")),
+                ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("FONTSIZE", (0, 0), (-1, -1), 8),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("GRID", (0, 0), (-1, -1), 0.35, colors.HexColor("#D6DED9")),
+                (
+                    "ROWBACKGROUNDS",
+                    (0, 1),
+                    (-1, -1),
+                    [colors.white, colors.HexColor("#F3F7F4")],
+                ),
+                ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                ("TOPPADDING", (0, 0), (-1, -1), 5),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
+            ]
+        )
+    )
+    story.append(table)
+    report.build(story)
+    output.seek(0)
+    filename = f"DocuVault_Documents_{date.today().isoformat()}.pdf"
+    return StreamingResponse(
+        output,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
 
 

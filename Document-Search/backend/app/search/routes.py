@@ -1,15 +1,18 @@
+import logging
 import math
 import re
 from collections import defaultdict
+from datetime import UTC, date, datetime, time, timedelta
 from time import perf_counter
 from typing import Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, BackgroundTasks, Request
 from opensearchpy import NotFoundError, OpenSearchException
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.sql.elements import ColumnElement
 
 from app.documents.chunks import embedding_model
 from app.documents.formats import FORMATS
@@ -19,6 +22,7 @@ from app.search.history import record_history
 from app.search.rerank import rerank
 
 router = APIRouter(prefix="/api/v1", tags=["search"], route_class=DocumentRoute)
+logger = logging.getLogger(__name__)
 RANK_CONSTANT = 60
 DOCUMENT_FORMATS = frozenset(fmt.name for fmt in FORMATS)
 SOURCE_FIELDS = [
@@ -38,9 +42,17 @@ class SearchRequest(BaseModel):
     page: int = Field(default=1, ge=1, le=100)
     page_size: int = Field(default=10, ge=1, le=50)
     execution_id: UUID | None = None
-    document_ids: list[UUID] | None = Field(default=None, max_length=65536)
     formats: list[str] | None = Field(default=None, max_length=64)
+    from_date: date | None = None
+    to_date: date | None = None
     record_history: bool = True
+    chunk_limit: int | None = Field(default=None, ge=1, le=20)
+
+    @model_validator(mode="after")
+    def valid_date_range(self) -> "SearchRequest":
+        if self.from_date and self.to_date and self.from_date > self.to_date:
+            raise ValueError("From Date must not be later than To Date.")
+        return self
 
     @field_validator("query")
     @classmethod
@@ -141,8 +153,35 @@ def keyword_query(query: str) -> dict:
     }
 
 
+def document_date_conditions(
+    from_date: date | None, to_date: date | None
+) -> list[ColumnElement[bool]]:
+    conditions: list[ColumnElement[bool]] = []
+    if from_date:
+        conditions.append(
+            Document.created_at >= datetime.combine(from_date, time.min, tzinfo=UTC)
+        )
+    if to_date:
+        conditions.append(
+            Document.created_at
+            < datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=UTC)
+        )
+    return conditions
+
+
 def execute_search(payload: SearchRequest, request: Request) -> SearchResponse:
     started = perf_counter()
+    logger.info(
+        "Search request received",
+        extra={
+            "search_mode": payload.mode,
+            "search_from_date": payload.from_date.isoformat()
+            if payload.from_date
+            else None,
+            "search_to_date": payload.to_date.isoformat() if payload.to_date else None,
+            "search_page": payload.page,
+        },
+    )
     model_status = getattr(request.app.state, "embedding_status", "ready")
     if payload.mode != "keyword" and model_status != "ready":
         message = (
@@ -165,13 +204,20 @@ def execute_search(payload: SearchRequest, request: Request) -> SearchResponse:
     limit = settings.search_candidate_limit
     with Session(request.app.state.engine) as session:
         eligible_query = select(Document.id).where(Document.status == "ready")
-        if payload.document_ids:
-            eligible_query = eligible_query.where(
-                Document.id.in_(payload.document_ids)
-            )
         if payload.formats:
             eligible_query = eligible_query.where(Document.format.in_(payload.formats))
+        eligible_query = eligible_query.where(
+            *document_date_conditions(payload.from_date, payload.to_date)
+        )
         eligible = [str(value) for value in session.scalars(eligible_query)]
+    logger.info(
+        "Search document eligibility applied",
+        extra={
+            "search_mode": payload.mode,
+            "eligible_document_count": len(eligible),
+            "date_filter_active": bool(payload.from_date or payload.to_date),
+        },
+    )
     if not eligible:
         return SearchResponse(
             results=[],
@@ -188,6 +234,15 @@ def execute_search(payload: SearchRequest, request: Request) -> SearchResponse:
             503, "search_capacity", "The document library exceeds search capacity."
         )
     eligibility = {"terms": {"document_id": eligible}}
+    logger.debug(
+        "OpenSearch retrieval query uses date-eligible document IDs",
+        extra={
+            "search_mode": payload.mode,
+            "eligible_document_count": len(eligible),
+            "has_from_date": payload.from_date is not None,
+            "has_to_date": payload.to_date is not None,
+        },
+    )
     rankings = []
     try:
         if not client.indices.exists(index=index):
@@ -274,14 +329,13 @@ def execute_search(payload: SearchRequest, request: Request) -> SearchResponse:
         except (KeyError, ValueError, TypeError):
             continue
     with Session(request.app.state.engine) as session:
-        ready = {
-            str(doc.id): doc
-            for doc in session.scalars(
-                select(Document).where(
-                    Document.id.in_(identifiers), Document.status == "ready"
-                )
-            )
-        }
+        final_query = select(Document).where(
+            Document.id.in_(identifiers), Document.status == "ready"
+        )
+        final_query = final_query.where(
+            *document_date_conditions(payload.from_date, payload.to_date)
+        )
+        ready = {str(doc.id): doc for doc in session.scalars(final_query)}
         grouped: dict[str, SearchResult] = {}
         for hit in hits:
             source = hit["_source"]
@@ -312,9 +366,22 @@ def execute_search(payload: SearchRequest, request: Request) -> SearchResponse:
                 )
             )
         documents = list(grouped.values())
+        if payload.chunk_limit is not None:
+            for document in documents:
+                document.chunks = document.chunks[: payload.chunk_limit]
         start = (payload.page - 1) * payload.page_size
+        page_results = documents[start : start + payload.page_size]
+        logger.info(
+            "Search response completed",
+            extra={
+                "search_mode": payload.mode,
+                "total_match_count": len(documents),
+                "page_result_count": len(page_results),
+                "search_page": payload.page,
+            },
+        )
         return SearchResponse(
-            results=documents[start : start + payload.page_size],
+            results=page_results,
             total=len(documents),
             page=payload.page,
             page_size=payload.page_size,
@@ -337,5 +404,8 @@ def search(
             payload.mode,
             result.total,
             result.took_ms,
+            payload.formats,
+            payload.from_date,
+            payload.to_date,
         )
     return result

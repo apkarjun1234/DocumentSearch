@@ -1,4 +1,5 @@
 from alembic import context
+from app.chat.model import ChatConversation, ChatMessage, ChatMessageSource  # noqa: F401
 from app.config import Settings
 from app.db import make_engine
 from app.documents.model import Document

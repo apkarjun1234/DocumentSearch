@@ -2,7 +2,7 @@
 
 Execute phases in order. Each phase builds on the preceding acceptance checks. Record results and blockers in [PROGRESS.md](PROGRESS.md).
 
-The MVP covers document ingestion, hybrid search, and search history. AI chatbot features, RAG answer generation, and saved chat are outside the current scope.
+The approved application scope covers document ingestion, hybrid search, search history, and local AI chat with grounded RAG.
 
 ## 1. Local foundation
 
@@ -40,14 +40,26 @@ The MVP covers document ingestion, hybrid search, and search history. AI chatbot
 
 - **Objective and scope.** Keep a record of completed searches for the local user.
 - **Dependencies.** Verified Phase 4 search.
-- **Deliverables.** PostgreSQL search history, paginated and filtered API, recent searches, and controls to view, rerun, remove, or clear past queries.
-- **Acceptance criteria.** History survives refresh. Rerunning an entry uses the current index. Removal and clearing persist.
-- **Verification.** Run successful and failed searches, check idempotent retries and pagination, reload and restart, rerun an entry after changing the index, and verify filtering, individual removal, clearing, and search behavior when a history write fails. Record remaining browser and restart checks before completion.
+- **Deliverables.** PostgreSQL search history with saved search filters, paginated unique-latest API, recent searches, informative history rows, and controls to view, rerun, remove, or clear past searches.
+- **Acceptance criteria.** History survives refresh. Equivalent normalized queries with the same mode and filters update one latest entry, while different modes or filters remain separate. Concurrent equivalent searches do not create duplicates. Rerunning an entry restores its filters and uses the current index. Removal and clearing persist without migration-time deletion of existing rows.
+- **Verification.** Run successful and failed searches, check normalization, filter/mode identity, concurrent upserts, pagination of unique entries, legacy duplicate retention, reload and restart, rerun an entry after changing the index, and verify filtering, individual removal, clearing, and search behavior when a history write fails. Record remaining browser and restart checks before completion.
 
-## 6. Integration, Testing and Documentation
+## 6. AI Chatbot Integration
 
 - **Objective and scope.** Verify the complete local workflow, regression coverage, and CPU resource use.
 - **Dependencies.** Phases 1–5.
 - **Deliverables.** Repeatable smoke checklist, benchmark observations, updated README, and completion evidence in the progress log.
 - **Acceptance criteria.** A clean Windows setup completes the workflows across all three formats. Failures surface clearly, recovery works, and earlier phase checks still pass.
 - **Verification.** Run backend, frontend, and integration checks. Walk through upload and folder import, preview and download, hybrid search, search history, restart recovery, and deletion. Record timings, peak memory, disk usage, and remaining limitations.
+
+### Phase 6 acceptance and verification
+
+- **Objective and scope.** Add local Ollama Qwen3 4B chat using existing hybrid retrieval, persistent conversations, validated citations, and SSE streaming.
+- **Dependencies.** Phases 1?5, PostgreSQL, OpenSearch, and an already installed Ollama model.
+- **Deliverables.** Ollama settings and provider, chat tables and APIs, RAG context assembly, conversation UI, source preview, and verification record.
+- **Acceptance criteria.** Conversations persist and remain isolated; responses use current Ready document evidence; citations match returned sources; cancellation/retry is reliable; existing library, search, and history behavior remains intact.
+- **Verification.** Use actual Ollama and indexed documents for grounded, follow-up, multi-document, insufficient-evidence and citation checks. Verify SSE cancellation, migration, persistence, UI workflows, responsiveness, and all existing regressions.
+
+## 7. Integration, Testing and Documentation
+
+Complete end-to-end regression, resource measurements, documentation and manual browser verification across Phases 1?6.

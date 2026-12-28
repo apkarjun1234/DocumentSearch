@@ -157,8 +157,8 @@
 .MuiSelect-select { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 599.95px) {
   .dashboard-page .metric-card { min-height: 0; }
-  .documents-page .page-actions { flex-direction: row; }
-  .documents-page .page-actions .MuiButton-root { flex: 1 1 auto; }
+  .documents-page .page-actions { flex-direction: column; width: 100%; }
+  .documents-page .page-actions .MuiButton-root { flex: 0 0 auto; width: 100%; }
   .history-row.MuiPaper-root { gap: 8px; }
   .history-row-icon { flex-basis: 36px; height: 36px; }
   .history-row-actions { gap: 0; }

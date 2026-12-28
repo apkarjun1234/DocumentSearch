@@ -97,7 +97,8 @@ def test_embedding_initialization_is_shared_between_threads(monkeypatch):
     assert all(result is instance for result in results)
 
 
-def test_search_filters_eligibility_by_documents_and_formats():
+def test_search_filters_eligibility_by_ready_status_format_and_date_range(monkeypatch):
+    from datetime import UTC, datetime
     from types import SimpleNamespace
     from uuid import uuid4
 
@@ -118,35 +119,55 @@ def test_search_filters_eligibility_by_documents_and_formats():
     class FakeClient:
         def __init__(self):
             self.bodies = []
+            self.hits = []
             self.indices = FakeIndices()
 
         def search(self, *, index, body):
             self.bodies.append(body)
-            return {"hits": {"hits": []}}
+            return {"hits": {"hits": self.hits}}
+
+    class FakeModel:
+        max_seq_length = 512
+        tokenizer = staticmethod(lambda *_args, **_kwargs: {"input_ids": [1, 2]})
+
+        @staticmethod
+        def encode(*_args, **_kwargs):
+            return SimpleNamespace(tolist=lambda: [0.1, 0.2])
 
     engine = create_engine(
         "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
     )
     Base.metadata.create_all(engine)
-    ready_pdf, ready_txt, failed_pdf = uuid4(), uuid4(), uuid4()
+    ready_pdf, ready_txt, ready_later, failed_pdf = uuid4(), uuid4(), uuid4(), uuid4()
     with Session(engine) as session:
         session.add_all([
             Document(
                 id=ready_pdf, name="ready.pdf", format="pdf", size=1,
                 sha256="a", status="ready",
+                created_at=datetime(2026, 12, 10, 0, 0, tzinfo=UTC),
             ),
             Document(
                 id=ready_txt, name="ready.txt", format="txt", size=1,
                 sha256="b", status="ready",
+                created_at=datetime(2026, 12, 10, 23, 59, 59, tzinfo=UTC),
             ),
             Document(
                 id=failed_pdf, name="failed.pdf", format="pdf", size=1,
                 sha256="c", status="failed",
+                created_at=datetime(2026, 12, 10, 12, 0, tzinfo=UTC),
+            ),
+            Document(
+                id=ready_later, name="later.pdf", format="pdf", size=1,
+                sha256="d", status="ready",
+                created_at=datetime(2026, 12, 11, 0, 0, tzinfo=UTC),
             ),
         ])
         session.commit()
 
     client_stub = FakeClient()
+    from app.search import routes as search_routes
+
+    monkeypatch.setattr(search_routes, "embedding_model", lambda: FakeModel())
     app = FastAPI()
     app.include_router(router)
     app.state.engine = engine
@@ -159,24 +180,131 @@ def test_search_filters_eligibility_by_documents_and_formats():
         search_rerank_enabled=False,
     )
     with TestClient(app, base_url="http://127.0.0.1") as client:
+        for mode in ("keyword", "semantic", "hybrid"):
+            client_stub.bodies.clear()
+            response = client.post(
+                "/api/v1/search",
+                json={
+                    "query": "test",
+                    "mode": mode,
+                    "formats": ["pdf"],
+                    "from_date": "2026-12-10",
+                    "to_date": "2026-12-10",
+                },
+            )
+            assert response.status_code == 200
+            # All retrieval paths receive the exact same PostgreSQL-derived
+            # eligibility set; the date boundary includes the full selected day.
+            expected_eligibility = {"terms": {"document_id": [str(ready_pdf)]}}
+            assert len(client_stub.bodies) == (2 if mode == "hybrid" else 1)
+            for body in client_stub.bodies:
+                if mode in ("keyword", "hybrid") and "bool" in body["query"]:
+                    eligibility = body["query"]["bool"]["filter"][0]
+                else:
+                    eligibility = body["query"]["knn"]["embedding"]["filter"]
+                assert eligibility == expected_eligibility
+
+        # To Date alone includes the last second of the selected calendar day.
+        client_stub.bodies.clear()
+        response = client.post(
+            "/api/v1/search",
+            json={"query": "test", "mode": "keyword", "to_date": "2026-12-10"},
+        )
+        assert response.status_code == 200
+        eligibility = client_stub.bodies[0]["query"]["bool"]["filter"][0]
+        assert set(eligibility["terms"]["document_id"]) == {
+            str(ready_pdf), str(ready_txt)
+        }
+
+        # Empty dates keep every Ready document eligible.
+        client_stub.bodies.clear()
+        response = client.post(
+            "/api/v1/search", json={"query": "test", "mode": "keyword"}
+        )
+        assert response.status_code == 200
+        eligibility = client_stub.bodies[0]["query"]["bool"]["filter"][0]
+        assert set(eligibility["terms"]["document_id"]) == {
+            str(ready_pdf), str(ready_txt), str(ready_later)
+        }
+
+        # Final PostgreSQL revalidation rejects a stale/out-of-range indexed hit
+        # even if an OpenSearch implementation returned it unexpectedly.
+        client_stub.hits = [{
+            "_id": str(ready_later),
+            "_score": 1.0,
+            "_source": {
+                "document_id": str(ready_later),
+                "chunk_id": f"{ready_later}:0",
+                "text": "test content",
+            },
+        }]
+        for mode in ("keyword", "semantic", "hybrid"):
+            client_stub.bodies.clear()
+            response = client.post(
+                "/api/v1/search",
+                json={
+                    "query": "test",
+                    "mode": mode,
+                    "to_date": "2026-12-10",
+                },
+            )
+            assert response.status_code == 200
+            assert response.json()["total"] == 0
+            for body in client_stub.bodies:
+                if mode in ("keyword", "hybrid") and "bool" in body["query"]:
+                    eligibility = body["query"]["bool"]["filter"][0]
+                else:
+                    eligibility = body["query"]["knn"]["embedding"]["filter"]
+                assert set(eligibility["terms"]["document_id"]) == {
+                    str(ready_pdf), str(ready_txt)
+                }
+
+        # A later page retains the same date-constrained candidate filter.
+        client_stub.hits = []
+        client_stub.bodies.clear()
         response = client.post(
             "/api/v1/search",
             json={
                 "query": "test",
                 "mode": "keyword",
-                "document_ids": [str(ready_pdf), str(failed_pdf)],
-                "formats": ["pdf"],
+                "to_date": "2026-12-10",
+                "page": 2,
+                "page_size": 1,
             },
         )
         assert response.status_code == 200
         eligibility = client_stub.bodies[0]["query"]["bool"]["filter"][0]
-        assert eligibility == {"terms": {"document_id": [str(ready_pdf)]}}
+        assert set(eligibility["terms"]["document_id"]) == {
+            str(ready_pdf), str(ready_txt)
+        }
+
+        # From Date alone includes its boundary and every later date.
+        client_stub.bodies.clear()
+        response = client.post(
+            "/api/v1/search",
+            json={"query": "test", "mode": "keyword", "from_date": "2026-12-10"},
+        )
+        assert response.status_code == 200
+        eligibility = client_stub.bodies[0]["query"]["bool"]["filter"][0]
+        assert set(eligibility["terms"]["document_id"]) == {
+            str(ready_pdf), str(ready_txt), str(ready_later)
+        }
 
         invalid = client.post(
             "/api/v1/search",
             json={"query": "test", "mode": "keyword", "formats": ["exe"]},
         )
         assert invalid.status_code == 422
+        invalid_range = client.post(
+            "/api/v1/search",
+            json={
+                "query": "test",
+                "mode": "keyword",
+                "from_date": "2026-12-11",
+                "to_date": "2026-12-10",
+            },
+        )
+        assert invalid_range.status_code == 422
     engine.dispose()
 
 

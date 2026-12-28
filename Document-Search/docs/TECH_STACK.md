@@ -26,3 +26,7 @@ Exact dependency and image pins remain pending. Record the resolved versions, mo
 Plan for Windows x64 and CPU embeddings with 16 GB RAM as an initial estimate and 32 GB for more headroom. Budget memory for PyTorch, Docling, PostgreSQL, and OpenSearch under WSL2, and disk for model caches, images, environments, originals, extracted text, and index growth. Check WSL2 resources and OpenSearch's `vm.max_map_count`. [OpenSearch Docker setup](https://docs.opensearch.org/latest/install-and-configure/install-opensearch/docker/)
 
 Start with one ingestion worker and bounded embedding batches. Measure peak RAM, disk usage, and cold and warm timings for representative documents and queries before setting performance targets.
+
+## Approved AI chat additions
+
+Ollama provides local inference for the installed `qwen3:4b` model. The FastAPI backend streams responses to React using SSE. Chat rendering uses react-markdown and remark-gfm; raw HTML remains disabled.

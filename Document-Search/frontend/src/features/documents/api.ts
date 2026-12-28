@@ -22,15 +22,27 @@ export const SUPPORTED_FORMAT_LABEL = 'PDF, DOCX, TXT, XLSX, CSV, MD, JSON, HTML
 export const DOCUMENT_STATUS_OPTIONS = ['queued', 'processing', 'ready', 'failed'] as const
 export const DOCUMENT_FORMAT_OPTIONS = ['pdf', 'docx', 'txt', 'xlsx', 'csv', 'md', 'json', 'html', 'pptx', 'xml', 'tsv'] as const
 
-export type DocumentListFilters = { search: string; status: string[]; formats: string[] }
-export const EMPTY_DOCUMENT_FILTERS: DocumentListFilters = { search: '', status: [], formats: [] }
+export type DocumentListFilters = { search: string; status: string[]; formats: string[]; fromDate: string; toDate: string }
+export const EMPTY_DOCUMENT_FILTERS: DocumentListFilters = { search: '', status: [], formats: [], fromDate: '', toDate: '' }
 
 export function documentPageUrl(filters: DocumentListFilters, offset: number, limit: number) {
   const params = new URLSearchParams({ offset: String(offset), limit: String(limit) })
   if (filters.search.trim()) params.set('search', filters.search.trim())
   for (const status of filters.status) params.append('status', status)
   for (const format of filters.formats) params.append('formats', format)
+  if (filters.fromDate) params.set('from_date', filters.fromDate)
+  if (filters.toDate) params.set('to_date', filters.toDate)
   return `${documentsUrl}/paged?${params}`
+}
+
+export function documentExportUrl(filters: DocumentListFilters, format: 'pdf' | 'xlsx') {
+  const params = new URLSearchParams()
+  if (filters.search.trim()) params.set('search', filters.search.trim())
+  for (const status of filters.status) params.append('status', status)
+  for (const fileFormat of filters.formats) params.append('formats', fileFormat)
+  if (filters.fromDate) params.set('from_date', filters.fromDate)
+  if (filters.toDate) params.set('to_date', filters.toDate)
+  return `${documentsUrl}/export.${format}?${params}`
 }
 
 export function isSupportedFilename(name: string) {

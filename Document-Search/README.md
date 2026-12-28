@@ -1,8 +1,8 @@
 # Intelligent Document Search
 
-A local, single-user MVP for finding passages in English-language documents. The document library supports PDF, DOCX, TXT, XLSX, CSV, MD/Markdown, JSON, HTML/HTM, PPTX, XML, and TSV. Hybrid search and search history are under verification.
+A local, single-user document search application for finding passages in English-language documents. The document library supports PDF, DOCX, TXT, XLSX, CSV, MD/Markdown, JSON, HTML/HTM, PPTX, XML, and TSV. New search history entries deduplicate by normalized query, mode, format selection, and document creation-date range; rerunning an entry restores those filters. Older entries remain stored and are grouped by query/mode because their filter selections were not recorded. Search History and Recent Searches read the same grouped history API, so the same legacy query is not repeated in both places.
 
-The worker validates uploads, extracts text, prepares previews, and indexes passages with source locations. The Search page uses hybrid retrieval, and the history page manages previous searches. See the [verification record](docs/PROGRESS.md) for phase status.
+The worker validates uploads, extracts text, prepares previews, and indexes passages with source locations. The document library supports server-side filters for name, status, format, and creation-date range, with complete filtered PDF and Excel exports. The Search page uses hybrid retrieval; history deduplication is backed by PostgreSQL uniqueness and atomic upserts. See the [verification record](docs/PROGRESS.md) for phase status and remaining browser checks.
 
 - [Project requirements](docs/PROJECT.md)
 - [Architecture and API](docs/ARCHITECTURE.md)
@@ -113,6 +113,8 @@ The browser folder import was verified in Edge with nested PDF and TXT files, ca
 
 4. Hybrid Search and Search UI
 5. Search History Management
-6. Integration, Testing and Documentation
+6. AI Chatbot Integration
+7. Integration, Testing and Documentation
 
-AI chatbot features, RAG answer generation, and saved chat are outside the current MVP. See the [implementation plan](docs/PLAN.md).
+AI chat uses local Ollama/Qwen3 and existing hybrid retrieval; no paid AI API is required. See the [implementation plan](docs/PLAN.md).
+

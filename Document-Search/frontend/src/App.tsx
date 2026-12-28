@@ -84,7 +84,7 @@ export function App() {
       <Drawer open={drawerOpen} onClose={() => setDrawerOpen(false)} slotProps={{ paper: { sx: { width: 256, bgcolor: 'action.hover' } } }}>{navigation}</Drawer>
     </>}
     <Box sx={{ flex: 1, minWidth: 0 }}><Container maxWidth="xl" disableGutters>
-      {route === '/dashboard' ? <ServiceStatus /> : route === '/documents' ? <DocumentLibrary /> : route === '/search' ? <SearchWorkspace /> : route === '/chat' ? <ChatPage /> : <NotFound onDashboard={() => navigate('/dashboard')} />}
+      {route === '/dashboard' ? <ServiceStatus onNavigate={navigate} /> : route === '/documents' ? <DocumentLibrary /> : route === '/search' ? <SearchWorkspace /> : route === '/chat' ? <ChatPage /> : <NotFound onDashboard={() => navigate('/dashboard')} />}
     </Container></Box>
   </Box>
 }

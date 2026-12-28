@@ -1,6 +1,6 @@
 # Project requirements
 
-The MVP serves one person working with a local collection of English-language documents. They can find relevant passages through natural-language search and revisit earlier searches.
+The application serves one person working with a local collection of English-language documents. They can find relevant passages, revisit searches, and ask grounded questions in persistent local AI conversations.
 
 ## User workflows
 
@@ -8,6 +8,7 @@ The MVP serves one person working with a local collection of English-language do
 - Choose a local folder in the browser. Import supported files from it and its subfolders, skip identical files, and report accepted, skipped, and failed files. Imported originals remain intact.
 - Search indexed content using BM25 and semantic similarity combined with reciprocal rank fusion. Results show a title, relevant excerpt, source location, and link to the document.
 - View, rerun, and remove earlier searches or clear the search history.
+- Use a repository dashboard for document counts, stored bytes, upload activity, type distribution, current processing status, recent documents, and direct upload/browse/search actions. Repository update/delete event history is not currently part of the data model.
 
 ## MVP acceptance
 
@@ -17,3 +18,7 @@ The MVP serves one person working with a local collection of English-language do
 - Search history survives a browser refresh. Rerunning a query uses the current index.
 
 AI chatbot features, RAG answer generation, saved chat, authentication, RBAC, OCR, external cloud connectors, advanced reranking, application caching, and production deployment are outside the MVP. Document processing and embeddings run locally. See the [architecture](ARCHITECTURE.md) and [verification plan](PLAN.md).
+
+## AI chat scope
+
+The approved expanded scope includes local Ollama inference with Qwen3 4B, retrieval-grounded streaming answers, validated citations, and persistent single-user conversations. Chat uses the existing Ready document search index and does not write internal retrievals to ordinary search history.

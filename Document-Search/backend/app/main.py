@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from asyncio import to_thread
 from collections.abc import AsyncIterator, Callable
@@ -12,7 +13,10 @@ from pydantic import BaseModel
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.chat.provider import OllamaProvider
+from app.chat.routes import router as chat_router
 from app.config import Settings
+from app.dashboard.routes import router as dashboard_router
 from app.db import make_engine
 from app.documents.chunks import embedding_model
 from app.documents.index import DocumentIndex
@@ -85,6 +89,19 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     application.state.engine = engine
     application.state.search_client = search
     application.state.settings = settings
+    application.state.chat_locks = {}
+    application.state.chat_semaphore = asyncio.Semaphore(
+        settings.ai_max_concurrent_generations
+    )
+    application.state.ollama = OllamaProvider(
+        str(settings.ollama_base_url),
+        settings.ollama_model,
+        settings.ollama_timeout_seconds,
+        settings.ollama_keep_alive,
+        settings.ai_temperature,
+        settings.ai_context_window,
+        settings.ai_max_output_tokens,
+    )
     application.state.postgres_check = lambda: postgres_ready(engine)
     application.state.opensearch_check = lambda: opensearch_ready(search)
     application.state.embedding_status = "loading"
@@ -103,6 +120,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     finally:
         stop.set()
         await to_thread(worker.join)
+        await application.state.ollama.close()
         indexing_client.close()
         search.close()
         engine.dispose()
@@ -110,8 +128,10 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(title="Intelligent Document Search", lifespan=lifespan)
 app.include_router(documents_router)
+app.include_router(dashboard_router)
 app.include_router(search_router)
 app.include_router(history_router)
+app.include_router(chat_router)
 
 
 @app.exception_handler(SQLAlchemyError)

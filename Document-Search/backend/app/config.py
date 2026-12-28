@@ -31,6 +31,18 @@ class Settings(BaseSettings):
     search_semantic_min_score: float = Field(default=0.76, ge=0, le=1)
     search_rerank_enabled: bool = False
     search_rerank_limit: int = Field(default=10, ge=1, le=100)
+    ai_chat_enabled: bool = True
+    ollama_base_url: AnyHttpUrl = AnyHttpUrl("http://127.0.0.1:11434")
+    ollama_model: str = "qwen3:4b"
+    ollama_timeout_seconds: int = Field(default=180, ge=5, le=900)
+    ollama_keep_alive: str = "5m"
+    ai_temperature: float = Field(default=0.1, ge=0, le=2)
+    ai_context_window: int = Field(default=8192, ge=1024, le=32768)
+    ai_max_output_tokens: int = Field(default=1024, ge=64, le=8192)
+    rag_top_k: int = Field(default=6, ge=1, le=20)
+    rag_max_context_chars: int = Field(default=16000, ge=1000, le=100000)
+    chat_history_max_messages: int = Field(default=10, ge=2, le=40)
+    ai_max_concurrent_generations: int = Field(default=1, ge=1, le=4)
 
     @model_validator(mode="after")
     def validate_overlap(self) -> "Settings":

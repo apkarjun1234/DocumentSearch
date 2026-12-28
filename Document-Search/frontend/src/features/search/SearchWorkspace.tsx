@@ -2,7 +2,7 @@ import { Box, Container, IconButton, Paper, Stack, Tab, Tabs, Tooltip, Typograph
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { DocumentPreviewFrame, DocumentPreviewHeader, type PreviewDocument } from '../../components/DocumentPreviewDialog'
 import { SearchHistory } from '../history/SearchHistory'
-import type { SearchMode } from '../history/api'
+import type { HistoryEntry } from '../history/api'
 import { SearchPage } from './SearchPage'
 import { DocumentActionIcon } from '../documents/DocumentActionIcon'
 
@@ -16,7 +16,9 @@ export function SearchWorkspace() {
   const [tab, setTab] = useState<SearchTab>(currentTab)
   const [filtersTarget, setFiltersTarget] = useState<HTMLDivElement | null>(null)
   const [preview, setPreview] = useState<{ document: PreviewDocument; page: number | null } | null>(null)
-  const [selectedSearch, setSelectedSearch] = useState<{ query: string; mode: SearchMode; token: string } | null>(null)
+  const [selectedSearch, setSelectedSearch] = useState<
+    (Pick<HistoryEntry, 'query' | 'mode' | 'formats' | 'from_date' | 'to_date'> & { token: string }) | null
+  >(null)
   const [historyVersion, setHistoryVersion] = useState(0)
   const timer = useRef<number | undefined>(undefined)
   const panel = useRef<HTMLDivElement>(null)
@@ -72,7 +74,11 @@ export function SearchWorkspace() {
         <Box className="page-heading"><Typography component="h1" variant="h4">Search history</Typography><Typography color="text.secondary" sx={{ mt: 0.5 }}>Review and rerun your previous searches.</Typography></Box>
         <Box ref={setFiltersTarget} />
         <SearchHistory controlsTarget={filtersTarget} refreshKey={historyVersion}
-          onRun={(query, mode) => { setSelectedSearch({ query, mode, token: crypto.randomUUID() }); setPreview(null); selectTab('search') }} />
+          onRun={item => {
+            setSelectedSearch({ ...item, token: crypto.randomUUID() })
+            setPreview(null)
+            selectTab('search')
+          }} />
       </Stack>
     </Box>
   </Container>

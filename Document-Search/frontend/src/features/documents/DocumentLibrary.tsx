@@ -1,20 +1,22 @@
 import {
   Box, Button, Chip, Container, Dialog, DialogActions, DialogContent,
-  DialogTitle, IconButton, LinearProgress, MenuItem, Paper, Skeleton, Stack, Table, TableBody,
+  DialogTitle, IconButton, LinearProgress, MenuItem, Paper, Skeleton, Stack, Table, TableBody, CircularProgress,
   TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import {
-  ACCEPTED_FILE_TYPES, DOCUMENT_FORMAT_OPTIONS, DOCUMENT_STATUS_OPTIONS, documentPageUrl,
-  documentsUrl, request, SUPPORTED_FORMAT_LABEL, type DocumentInfo, type DocumentListFilters,
+  DOCUMENT_FORMAT_OPTIONS, DOCUMENT_STATUS_OPTIONS, documentPageUrl,
+  documentExportUrl, documentsUrl, request, SUPPORTED_FORMAT_LABEL, type DocumentInfo, type DocumentListFilters,
 } from './api'
-import { importDirectory, type ImportSummary } from './directoryImport'
+import type { ImportSummary } from './directoryImport'
+import { DocumentUploadDialog } from './DocumentUploadDialog'
 import { DocumentActionIcon } from './DocumentActionIcon'
 import { useSnackbar } from '../../components/snackbar/useSnackbar'
 import { DocumentPreviewDialog } from '../../components/DocumentPreviewDialog'
 import { DocumentFormatBadge } from '../../components/DocumentFormatBadge'
 import { LabeledInput } from '../../components/LabeledInput'
 import { useInfiniteScroll } from '../../hooks/useInfiniteScroll'
+import { apiFetch } from '../../services/apiFetch'
 
 const statusLabels = {
   queued: 'Queued',
@@ -30,11 +32,11 @@ const stageLabels = {
   indexing: 'Writing to OpenSearch',
 } as const
 
-const columnWidths = [300, 96, 180, 168]
+const columnWidths = [300, 132, 96, 180, 168]
 const tableMinWidth = columnWidths.reduce((total, width) => total + width, 0)
 const pageSize = 20
 type DocumentPage = { items: DocumentInfo[]; total: number; offset: number; has_more: boolean }
-const blankFilters = (): DocumentListFilters => ({ search: '', status: [], formats: [] })
+const blankFilters = (): DocumentListFilters => ({ search: '', status: [], formats: [], fromDate: '', toDate: '' })
 
 function sameValues(left: string[], right: string[]) {
   if (left.length !== right.length) return false
@@ -44,7 +46,7 @@ function sameValues(left: string[], right: string[]) {
 }
 
 function sameDocumentFilters(left: DocumentListFilters, right: DocumentListFilters) {
-  return left.search === right.search && sameValues(left.status, right.status) && sameValues(left.formats, right.formats)
+  return left.search === right.search && sameValues(left.status, right.status) && sameValues(left.formats, right.formats) && left.fromDate === right.fromDate && left.toDate === right.toDate
 }
 
 function fileSize(size: number) {
@@ -53,16 +55,19 @@ function fileSize(size: number) {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`
 }
 
+function createdDate(value: string) {
+  return new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }).format(new Date(value))
+}
+
 export function DocumentLibrary() {
   const showSnackbar = useSnackbar()
-  const uploadInput = useRef<HTMLInputElement>(null)
-  const folderInput = useRef<HTMLInputElement>(null)
   const lastLoadError = useRef('')
   const generation = useRef(0)
   const pageInFlight = useRef(false)
   const nextOffset = useRef(0)
   const [documents, setDocuments] = useState<DocumentInfo[] | null>(null)
   const [busy, setBusy] = useState(false)
+  const [exporting, setExporting] = useState<'pdf' | 'xlsx' | null>(null)
   const [loadError, setLoadError] = useState('')
   const [loadErrorPage, setLoadErrorPage] = useState(false)
   const [pageLoading, setPageLoading] = useState(false)
@@ -70,9 +75,8 @@ export function DocumentLibrary() {
   const [total, setTotal] = useState(0)
   const [report, setReport] = useState<ImportSummary | null>(null)
   const [reportDocuments, setReportDocuments] = useState<DocumentInfo[] | null>(null)
-  const [reportKind, setReportKind] = useState<'folder' | 'files'>('folder')
+  const [uploadOpen, setUploadOpen] = useState(false)
   const [showImportDetails, setShowImportDetails] = useState(false)
-  const [importProgress, setImportProgress] = useState<{ completed: number; total: number } | null>(null)
   const [preview, setPreview] = useState<DocumentInfo | null>(null)
   const [remove, setRemove] = useState<DocumentInfo | null>(null)
   const [filters, setFilters] = useState<DocumentListFilters>(blankFilters)
@@ -152,20 +156,35 @@ export function DocumentLibrary() {
 
   function applySelectedFilters() {
     window.clearTimeout(searchTimer.current)
-    setAppliedFilters(previous => {
-      const next = { search: filters.search.trim(), status: filters.status, formats: filters.formats }
-      return sameDocumentFilters(previous, next) ? previous : next
-    })
+    if (filters.fromDate && filters.toDate && filters.fromDate > filters.toDate) {
+      showSnackbar({ severity: 'error', message: 'From Date must not be later than To Date.' })
+      return
+    }
+    setAppliedFilters(previous => sameDocumentFilters(previous, filters) ? previous : { ...filters, search: filters.search.trim() })
   }
 
   function flushFilters(event: FormEvent) {
     event.preventDefault()
     window.clearTimeout(searchTimer.current)
+    if (filters.fromDate && filters.toDate && filters.fromDate > filters.toDate) {
+      showSnackbar({ severity: 'error', message: 'From Date must not be later than To Date.' })
+      return
+    }
     setAppliedFilters({
       search: filters.search.trim(),
       status: [...filters.status],
       formats: [...filters.formats],
+      fromDate: filters.fromDate,
+      toDate: filters.toDate,
     })
+  }
+
+  function updateDateFilter(field: 'fromDate' | 'toDate', value: string) {
+    const next = { ...filters, [field]: value }
+    setFilters(next)
+    if (next.fromDate && next.toDate && next.fromDate > next.toDate) return
+    window.clearTimeout(searchTimer.current)
+    setAppliedFilters(previous => sameDocumentFilters(previous, next) ? previous : { ...next, search: next.search.trim() })
   }
 
   function resetFilters() {
@@ -174,7 +193,38 @@ export function DocumentLibrary() {
     setAppliedFilters(blankFilters())
   }
 
-  const filtersActive = !!appliedFilters.search || appliedFilters.status.length > 0 || appliedFilters.formats.length > 0
+  const filtersActive = !!appliedFilters.search || appliedFilters.status.length > 0 || appliedFilters.formats.length > 0 || !!appliedFilters.fromDate || !!appliedFilters.toDate
+  const dateRangeInvalid = !!filters.fromDate && !!filters.toDate && filters.fromDate > filters.toDate
+
+  async function exportDocuments(format: 'pdf' | 'xlsx') {
+    if (total === 0) {
+      showSnackbar({ severity: 'info', message: 'There are no documents matching the current filters to export.' })
+      return
+    }
+    setExporting(format)
+    try {
+      const response = await apiFetch(documentExportUrl(appliedFilters, format))
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null)
+        throw new Error(payload?.detail?.message ?? `Export failed (HTTP ${response.status}).`)
+      }
+      const blob = await response.blob()
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement('a')
+      const today = new Date().toISOString().slice(0, 10)
+      anchor.href = url
+      anchor.download = `DocuVault_Documents_${today}.${format}`
+      document.body.append(anchor)
+      anchor.click()
+      anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+      showSnackbar({ severity: 'success', message: `Exported ${total} matching document${total === 1 ? '' : 's'}.` })
+    } catch (error) {
+      showSnackbar({ severity: 'error', message: (error as Error).message })
+    } finally {
+      setExporting(null)
+    }
+  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -222,39 +272,6 @@ export function DocumentLibrary() {
     }
   }
 
-  function selectFolder() {
-    const input = folderInput.current
-    if (!input || !('webkitdirectory' in input)) {
-      showSnackbar({ severity: 'info', message: 'This browser does not support folder selection. Upload files individually.' })
-      return
-    }
-    input.click()
-  }
-
-  function importFiles(files: File[], kind: 'folder' | 'files' = 'folder') {
-    if (!files.length) {
-      showSnackbar({ severity: 'info', message: `The selected folder contains no supported files (${SUPPORTED_FORMAT_LABEL}).` })
-      return
-    }
-    setImportProgress({ completed: 0, total: files.length })
-    void act(async () => {
-      try {
-        const summary = await importDirectory(files, completed =>
-          setImportProgress({ completed, total: files.length }), kind === 'folder')
-        setReport(summary)
-        setReportDocuments(null)
-        setReportKind(kind)
-        showSnackbar({
-          severity: summary.failed ? 'warning' : 'success',
-          message: `${kind === 'folder' ? 'Folder upload' : 'Upload'} complete. ${summary.accepted.length} accepted, ${summary.skipped} skipped, ${summary.failed} failed to upload.`,
-          action: { label: 'Details', onClick: () => setShowImportDetails(true) },
-        })
-      } finally {
-        setImportProgress(null)
-      }
-    })
-  }
-
   useEffect(() => {
     if (!showImportDetails || !report?.accepted.length) return
     const controller = new AbortController()
@@ -282,7 +299,7 @@ export function DocumentLibrary() {
   )
 
   return (
-    <Container className="documents-page" maxWidth={false} sx={{ p: 2 }}>
+    <Container className="documents-page" maxWidth={false} sx={{ p: 2, width: 'calc(100% - 32px)', minWidth: 0, boxSizing: 'content-box', overflowX: 'hidden' }}>
       <Stack spacing={2}>
         <Stack className="page-heading" direction={{ xs: 'column', sm: 'row' }} useFlexGap flexWrap="wrap" gap={2}
           justifyContent="space-between" alignItems={{ xs: 'stretch', sm: 'flex-start' }}>
@@ -291,31 +308,17 @@ export function DocumentLibrary() {
             <Typography color="text.secondary" sx={{ mt: 0.5 }}>Manage and explore your document collection.</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>Supported formats: {SUPPORTED_FORMAT_LABEL}</Typography>
           </Box>
-          <Stack className="page-actions" direction="row" spacing={1} useFlexGap flexWrap="wrap" alignItems="center">
-            <Button variant="contained" startIcon={<DocumentActionIcon name="upload" />} disabled={busy} onClick={() => uploadInput.current?.click()}>Upload documents</Button>
-            <input
-              ref={uploadInput} type="file" hidden multiple accept={ACCEPTED_FILE_TYPES}
-              onChange={event => {
-                const files = Array.from(event.target.files ?? [])
-                event.target.value = ''
-                if (files.length) importFiles(files, 'files')
-              }}
-            />
-            <Button variant="outlined" startIcon={<DocumentActionIcon name="folder" />} disabled={busy} onClick={selectFolder}>Import folder</Button>
-            <input
-              ref={folderInput} type="file" hidden webkitdirectory="" multiple
-              onChange={event => {
-                const files = Array.from(event.target.files ?? [])
-                event.target.value = ''
-                importFiles(files)
-              }}
-            />
+          <Stack className="page-actions" direction={{ xs: 'column', sm: 'row' }} spacing={1} useFlexGap flexWrap="wrap"
+            alignItems={{ xs: 'stretch', sm: 'center' }} sx={{ width: { xs: '100%', sm: 'auto' }, '& .MuiButton-root': { minWidth: 0, px: { xs: 1, sm: 2 } } }}>
+            <Button variant="contained" startIcon={<DocumentActionIcon name="upload" />} disabled={busy} onClick={() => setUploadOpen(true)}>Upload</Button>
+            <Button variant="outlined" startIcon={exporting === 'pdf' ? <CircularProgress size={16} /> : <DocumentActionIcon name="pdf" />} disabled={total === 0 || busy || pageLoading || dateRangeInvalid || exporting !== null} onClick={() => void exportDocuments('pdf')}>Export PDF</Button>
+            <Button variant="outlined" startIcon={exporting === 'xlsx' ? <CircularProgress size={16} /> : <DocumentActionIcon name="excel" />} disabled={total === 0 || busy || pageLoading || dateRangeInvalid || exporting !== null} onClick={() => void exportDocuments('xlsx')}>Export Excel</Button>
           </Stack>
         </Stack>
 
         <Paper className="workspace-card documents-filters" component="form" variant="outlined" onSubmit={flushFilters}
           aria-label="Filter documents" sx={{ p: { xs: 1.5, sm: 2 } }}>
-          <Box sx={{ display: 'grid', gap: 1.5, alignItems: 'end', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
+          <Box sx={{ display: 'grid', gap: 1.5, alignItems: 'end', gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(auto-fit, minmax(180px, 1fr))' } }}>
             <LabeledInput fullWidth label="Search documents" placeholder="Filter by name or path" value={filters.search}
               onChange={event => setFilters({ ...filters, search: event.target.value })} />
             <LabeledInput fullWidth select label="Status" value={filters.status}
@@ -350,20 +353,15 @@ export function DocumentLibrary() {
               }}>
               {DOCUMENT_FORMAT_OPTIONS.map(format => <MenuItem key={format} value={format}>{format.toUpperCase()}</MenuItem>)}
             </LabeledInput>
-            <Tooltip title="Clear filters"><Box component="span" sx={{ justifySelf: 'end', gridColumn: { sm: '-2 / -1' } }}><IconButton aria-label="Clear document filters" onClick={resetFilters} disabled={!filtersActive && !filters.search && !filters.status.length && !filters.formats.length}><DocumentActionIcon name="clear" /></IconButton></Box></Tooltip>
+            <LabeledInput fullWidth label="From Date" type="date" value={filters.fromDate} inputProps={{ max: filters.toDate || undefined }} onChange={event => updateDateFilter('fromDate', event.target.value)} />
+            <LabeledInput fullWidth label="To Date" type="date" value={filters.toDate} inputProps={{ min: filters.fromDate || undefined }} error={dateRangeInvalid} helperText={dateRangeInvalid ? 'To Date must be on or after From Date.' : undefined} onChange={event => updateDateFilter('toDate', event.target.value)} />
+            <Tooltip title="Clear filters"><Box component="span" sx={{ justifySelf: 'end', gridColumn: { sm: '-2 / -1' } }}><IconButton aria-label="Clear document filters" onClick={resetFilters} disabled={!filtersActive && !filters.search && !filters.status.length && !filters.formats.length && !filters.fromDate && !filters.toDate}><DocumentActionIcon name="clear" /></IconButton></Box></Tooltip>
           </Box>
         </Paper>
 
-        {importProgress && (
-          <Stack spacing={1}>
-            <Typography role="status">Importing files: {importProgress.completed} of {importProgress.total} checked.</Typography>
-            <LinearProgress variant="determinate" aria-label="Import progress"
-              value={100 * importProgress.completed / importProgress.total} />
-          </Stack>
-        )}
-        {!importProgress && (busy || (documents === null && !loadError)) && (
+        {busy || (documents === null && !loadError) ? (
           <LinearProgress aria-label={busy ? 'Updating documents' : 'Loading documents'} />
-        )}
+        ) : null}
         {documents === null && !loadError && <Paper className="workspace-card" variant="outlined" sx={{ p: 2 }} aria-label="Loading document list">
           {[0, 1, 2].map(row => <Skeleton key={row} variant="rounded" height={56} sx={{ my: 1 }} />)}
         </Paper>}
@@ -390,6 +388,7 @@ export function DocumentLibrary() {
               <TableHead>
                 <TableRow>
                   <TableCell>Document</TableCell>
+                  <TableCell>Date Created</TableCell>
                   <TableCell>Size</TableCell>
                   <TableCell>Status</TableCell>
                   {/* <TableCell>Format</TableCell> */}
@@ -407,6 +406,7 @@ export function DocumentLibrary() {
                         </Box>
                       </Stack>
                     </TableCell>
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>{createdDate(document.created_at)}</TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap', fontFamily: 'var(--docuvault-mono)' }}>{fileSize(document.size)}</TableCell>
                     <TableCell>
                       <Chip label={
@@ -467,8 +467,19 @@ export function DocumentLibrary() {
         {!!documents?.length && <Typography color="text.secondary">Showing {documents.length} of {total} documents</Typography>}
       </Stack>
 
+      <DocumentUploadDialog open={uploadOpen} onClose={() => setUploadOpen(false)} onUploadingChange={setBusy} onComplete={summary => {
+        setReport(summary)
+        setReportDocuments(null)
+        showSnackbar({
+          severity: summary.failed ? 'warning' : 'success',
+          message: `Upload complete. ${summary.accepted.length} accepted, ${summary.skipped} skipped, ${summary.failed} failed.`,
+          action: { label: 'Details', onClick: () => setShowImportDetails(true) },
+        })
+        void refresh()
+      }} />
+
       <Dialog open={showImportDetails} onClose={() => setShowImportDetails(false)} fullWidth maxWidth="sm">
-        <DialogTitle>{reportKind === 'folder' ? 'Folder import details' : 'Upload details'}</DialogTitle>
+        <DialogTitle>Upload details</DialogTitle>
         <DialogContent dividers>
           <Typography>{importMessage}</Typography>
           {!!imported.length && (

@@ -1,7 +1,7 @@
 import { apiFetch } from '../../services/apiFetch'
-import { Box, Button, Chip, CircularProgress, Collapse, Container, IconButton, MenuItem, Paper, Stack, Tooltip, Typography } from '@mui/material'
+import { Box, Button, Checkbox, Chip, CircularProgress, Collapse, Container, IconButton, ListItemText, ListSubheader, MenuItem, Paper, Stack, Tooltip, Typography } from '@mui/material'
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { ApiError, DOCUMENT_FORMAT_OPTIONS, request, type DocumentInfo } from '../documents/api'
+import { ApiError, DOCUMENT_FORMAT_OPTIONS, request } from '../documents/api'
 import { useSnackbar } from '../../components/snackbar/useSnackbar'
 import type { PreviewDocument } from '../../components/DocumentPreviewDialog'
 import { DocumentFormatBadge } from '../../components/DocumentFormatBadge'
@@ -33,20 +33,22 @@ type SearchExecution = {
   query: string
   mode: SearchMode
   execution_id: string
-  document_ids?: string[]
   formats?: string[]
+  from_date?: string
+  to_date?: string
 }
 
-function buildSearch(query: string, mode: SearchMode, documents: string[], formats: string[]): SearchExecution {
+function buildSearch(query: string, mode: SearchMode, formats: string[], fromDate: string, toDate: string): SearchExecution {
   return {
     query, mode, execution_id: crypto.randomUUID(),
-    ...(documents.length ? { document_ids: documents } : {}),
     ...(formats.length ? { formats } : {}),
+    ...(fromDate ? { from_date: fromDate } : {}),
+    ...(toDate ? { to_date: toDate } : {}),
   }
 }
 
 export function SearchPage({ initialSearch, onPreview, onSearchComplete, preview }: {
-  initialSearch: { query: string; mode: SearchMode } | null
+  initialSearch: Pick<HistoryEntry, 'query' | 'mode' | 'formats' | 'from_date' | 'to_date'> | null
   onPreview: (document: PreviewDocument, page: number | null) => void
   onSearchComplete: () => void
   preview: ReactNode
@@ -54,9 +56,9 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete, preview
   const [filtersOpen, setFiltersOpen] = useState(true)
   const showSnackbar = useSnackbar()
   const [query, setQuery] = useState(initialSearch?.query ?? '')
-  const [availableDocuments, setAvailableDocuments] = useState<DocumentInfo[]>([])
-  const [selectedDocuments, setSelectedDocuments] = useState<string[]>([])
-  const [selectedFormats, setSelectedFormats] = useState<string[]>([])
+  const [selectedFormats, setSelectedFormats] = useState<string[]>(initialSearch?.formats ?? [])
+  const [fromDate, setFromDate] = useState(initialSearch?.from_date ?? '')
+  const [toDate, setToDate] = useState(initialSearch?.to_date ?? '')
   const [submitted, setSubmitted] = useState<SearchExecution | null>(null)
   const [recent, setRecent] = useState<HistoryEntry[]>([])
   const [latestExecution, setLatestExecution] = useState<string | null>(null)
@@ -92,16 +94,6 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete, preview
     return () => { controller.abort(); window.clearTimeout(timer) }
   }, [])
 
-  useEffect(() => {
-    const controller = new AbortController()
-    request<DocumentInfo[]>('/api/v1/documents', { signal: controller.signal })
-      .then(documents => {
-        if (!controller.signal.aborted) setAvailableDocuments(documents.filter(document => document.status === 'ready'))
-      })
-      .catch(() => { /* The file filter is optional; search still works without it. */ })
-    return () => controller.abort()
-  }, [])
-
   const run = useCallback(async (search: SearchExecution, page: number, recordHistory = true) => {
     if (requestInFlight.current) return
     requestInFlight.current = true
@@ -110,7 +102,7 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete, preview
     setSearchError(false)
     if (page === 1) {
       setSubmitted(search)
-      if (recordHistory) setResponse(null)
+      setResponse(null)
     }
     try {
       const result = await request<Response>('/api/v1/search', {
@@ -138,16 +130,24 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete, preview
   }, [onSearchComplete, showSnackbar])
 
   useEffect(() => {
-    if (initialSearch) void run(buildSearch(initialSearch.query, initialSearch.mode, [], []), 1)
+    if (initialSearch) {
+      void run(buildSearch(
+        initialSearch.query,
+        initialSearch.mode,
+        initialSearch.formats ?? [],
+        initialSearch.from_date ?? '',
+        initialSearch.to_date ?? '',
+      ), 1)
+    }
   }, [initialSearch, run])
 
-  const latestFilters = useRef({ query, selectedDocuments, selectedFormats })
-  const lastSelection = useRef({ documents: [] as string[], formats: [] as string[] })
+  const latestFilters = useRef({ query, selectedFormats, fromDate, toDate })
+  const lastSelection = useRef({ formats: [] as string[], fromDate: '', toDate: '' })
   useEffect(() => {
-    latestFilters.current = { query, selectedDocuments, selectedFormats }
-  }, [query, selectedDocuments, selectedFormats])
+    latestFilters.current = { query, selectedFormats, fromDate, toDate }
+  }, [query, selectedFormats, fromDate, toDate])
 
-  const startAutoSearch = useCallback((delay: number, selection?: { document_ids: string[]; formats: string[] }) => {
+  const startAutoSearch = useCallback((delay: number, selection?: { formats: string[]; fromDate: string; toDate: string }) => {
     window.clearTimeout(autoTimer.current)
     function execute() {
       if (requestInFlight.current) {
@@ -157,17 +157,19 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete, preview
       const latest = latestFilters.current
       const trimmed = latest.query.trim()
       if (!trimmed || modelStatus !== 'ready' || rerankStatus === 'loading' || rerankStatus === 'failed') return
-      const documents = selection?.document_ids ?? latest.selectedDocuments
       const formats = selection?.formats ?? latest.selectedFormats
-      lastSelection.current = { documents, formats }
-      void run(buildSearch(trimmed, 'hybrid', documents, formats), 1, false)
+      const selectedFromDate = selection?.fromDate ?? latest.fromDate
+      const selectedToDate = selection?.toDate ?? latest.toDate
+      if (selectedFromDate && selectedToDate && selectedFromDate > selectedToDate) return
+      lastSelection.current = { formats, fromDate: selectedFromDate, toDate: selectedToDate }
+      void run(buildSearch(trimmed, 'hybrid', formats, selectedFromDate, selectedToDate), 1, false)
     }
     autoTimer.current = window.setTimeout(execute, delay)
   }, [modelStatus, rerankStatus, run])
 
   function applySelection() {
-    const { selectedDocuments: documents, selectedFormats: formats } = latestFilters.current
-    if (sameValues(documents, lastSelection.current.documents) && sameValues(formats, lastSelection.current.formats)) return
+    const { selectedFormats: formats, fromDate: selectedFromDate, toDate: selectedToDate } = latestFilters.current
+    if (sameValues(formats, lastSelection.current.formats) && selectedFromDate === lastSelection.current.fromDate && selectedToDate === lastSelection.current.toDate) return
     startAutoSearch(0)
   }
 
@@ -209,16 +211,22 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete, preview
   function submit(event: FormEvent) {
     event.preventDefault()
     window.clearTimeout(autoTimer.current)
-    if (query.trim() && !loading) void run(buildSearch(query.trim(), 'hybrid', selectedDocuments, selectedFormats), 1)
+    if (fromDate && toDate && fromDate > toDate) {
+      showSnackbar({ severity: 'error', message: 'From Date must not be later than To Date.' })
+      return
+    }
+    if (query.trim() && !loading) void run(buildSearch(query.trim(), 'hybrid', selectedFormats, fromDate, toDate), 1)
   }
 
   function clearFilters() {
-    setSelectedDocuments([])
     setSelectedFormats([])
-    startAutoSearch(0, { document_ids: [], formats: [] })
+    setFromDate('')
+    setToDate('')
+    startAutoSearch(0, { formats: [], fromDate: '', toDate: '' })
   }
 
-  const filtersActive = selectedDocuments.length > 0 || selectedFormats.length > 0
+  const dateRangeInvalid = Boolean(fromDate && toDate && fromDate > toDate)
+  const filtersActive = selectedFormats.length > 0 || Boolean(fromDate || toDate)
 
   return <Container className="search-page" component="section" maxWidth={false} disableGutters>
     <Stack spacing={2}>
@@ -236,41 +244,15 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete, preview
         <Collapse in={filtersOpen}>
         <Box id="search-filters">
         <Box sx={{ display: 'grid', gap: 1.5, alignItems: 'end', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))' }}>
-          <LabeledInput fullWidth select label="Documents" value={selectedDocuments}
-            SelectProps={{
-              multiple: true,
-              displayEmpty: true,
-              onClose: applySelection,
-              MenuProps: {
-                PaperProps: { sx: { maxWidth: { xs: 'calc(100vw - 32px)', sm: 440 } } },
-                MenuListProps: { sx: { '& .MuiMenuItem-root': { whiteSpace: 'normal', overflowWrap: 'anywhere' } } },
-              },
-              renderValue: (selected: unknown) => {
-                const ids = selected as string[]
-                if (!ids.length) return 'All documents'
-                if (ids.length === 1) return availableDocuments.find(document => document.id === ids[0])?.name ?? '1 document'
-                return `${ids.length} documents`
-              },
-            }}
-            onChange={event => {
-              const value = event.target.value as string | string[]
-              const next = Array.isArray(value) ? value : [value]
-              latestFilters.current = { ...latestFilters.current, selectedDocuments: next }
-              setSelectedDocuments(next)
-            }}>
-            {availableDocuments.length === 0 && <MenuItem value="" disabled>No ready documents</MenuItem>}
-            {availableDocuments.map(document => <MenuItem key={document.id} value={document.id} title={document.relative_path ? `${document.name} — ${document.relative_path}` : document.name}>
-              {document.relative_path ? `${document.name} — ${document.relative_path}` : document.name}
-            </MenuItem>)}
-          </LabeledInput>
           <LabeledInput fullWidth select label="Formats" value={selectedFormats}
             SelectProps={{
               multiple: true,
               displayEmpty: true,
               onClose: applySelection,
+              MenuProps: { PaperProps: { sx: { maxHeight: 360 } } },
               renderValue: (selected: unknown) => {
                 const values = selected as string[]
-                return values.length ? values.map(value => value.toUpperCase()).join(', ') : 'All formats'
+                return values.length ? `${values.length} format${values.length === 1 ? '' : 's'} selected` : 'All formats'
               },
             }}
             onChange={event => {
@@ -279,8 +261,27 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete, preview
               latestFilters.current = { ...latestFilters.current, selectedFormats: next }
               setSelectedFormats(next)
             }}>
-            {DOCUMENT_FORMAT_OPTIONS.map(format => <MenuItem key={format} value={format}>{format.toUpperCase()}</MenuItem>)}
+            <ListSubheader sx={{ lineHeight: 'normal', py: 0.5 }}>
+              <Stack direction="row" justifyContent="space-between" spacing={1}>
+                <Button size="small" onMouseDown={event => event.preventDefault()} onClick={event => { event.stopPropagation(); latestFilters.current = { ...latestFilters.current, selectedFormats: [...DOCUMENT_FORMAT_OPTIONS] }; setSelectedFormats([...DOCUMENT_FORMAT_OPTIONS]) }}>Select all</Button>
+                <Button size="small" onMouseDown={event => event.preventDefault()} onClick={event => { event.stopPropagation(); latestFilters.current = { ...latestFilters.current, selectedFormats: [] }; setSelectedFormats([]) }}>Clear all</Button>
+              </Stack>
+            </ListSubheader>
+            {DOCUMENT_FORMAT_OPTIONS.map(format => <MenuItem key={format} value={format} dense>
+              <Checkbox size="small" checked={selectedFormats.includes(format)} tabIndex={-1} />
+              <ListItemText primary={format.toUpperCase()} />
+            </MenuItem>)}
           </LabeledInput>
+          <LabeledInput fullWidth label="From Date" type="date" value={fromDate} inputProps={{ max: toDate || undefined }} onChange={event => {
+            const value = event.target.value
+            setFromDate(value)
+            startAutoSearch(450, { formats: latestFilters.current.selectedFormats, fromDate: value, toDate: latestFilters.current.toDate })
+          }} />
+          <LabeledInput fullWidth label="To Date" type="date" value={toDate} inputProps={{ min: fromDate || undefined }} error={dateRangeInvalid} helperText={dateRangeInvalid ? 'To Date must be on or after From Date.' : undefined} onChange={event => {
+            const value = event.target.value
+            setToDate(value)
+            startAutoSearch(450, { formats: latestFilters.current.selectedFormats, fromDate: latestFilters.current.fromDate, toDate: value })
+          }} />
           <Tooltip title="Clear filters"><Box component="span" sx={{ justifySelf: 'end', gridColumn: { sm: '-2 / -1' } }}><IconButton aria-label="Clear search filters" onClick={clearFilters} disabled={!filtersActive}><DocumentActionIcon name="clear" /></IconButton></Box></Tooltip>
         </Box>
         </Box>
@@ -289,10 +290,23 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete, preview
       {!!recent.length && <Paper className="workspace-card recent-searches" variant="outlined" sx={{ p: { xs: 1.5, sm: 2 } }}>
         <Typography variant="subtitle1">Recent searches</Typography>
         <Stack direction="row" flexWrap="wrap" useFlexGap gap={1} sx={{ mt: 1 }}>
-          {recent.map(item => <Chip key={item.id} label={item.query} variant="outlined" clickable onClick={() => {
-            setQuery(item.query)
-            void run(buildSearch(item.query, item.mode, selectedDocuments, selectedFormats), 1)
-          }} />)}
+          {recent.map(item => <Tooltip key={item.id} title={`${item.mode} · ${item.result_count} results${item.formats?.length ? ` · ${item.formats.map(format => format.toUpperCase()).join(', ')}` : ''}${item.from_date || item.to_date ? ` · ${item.from_date || 'Any'} to ${item.to_date || 'Any'}` : ''}${item.filter_metadata_known ? '' : ' · Original filters were not saved'}`}>
+            <Chip label={item.query} variant="outlined" clickable onClick={() => {
+              const formats = item.formats ?? []
+              const start = item.from_date ?? ''
+              const end = item.to_date ?? ''
+              if (!item.filter_metadata_known) {
+                showSnackbar({ severity: 'info', message: 'This older search did not save its original filter selections.' })
+              }
+              if (query !== item.query) autoSkip.current = true
+              latestFilters.current = { query: item.query, selectedFormats: formats, fromDate: start, toDate: end }
+              setQuery(item.query)
+              setSelectedFormats(formats)
+              setFromDate(start)
+              setToDate(end)
+              void run(buildSearch(item.query, item.mode, formats, start, end), 1)
+            }} />
+          </Tooltip>)}
         </Stack>
       </Paper>}
       {(modelStatus === 'loading' || rerankStatus === 'loading') && modelStatus !== 'failed' && rerankStatus !== 'failed' && <Stack direction="row" spacing={1} alignItems="center" justifyContent="center" role="status"><CircularProgress size={18} /><Typography color="text.secondary">Search is getting ready. Please wait.</Typography></Stack>}
@@ -318,7 +332,7 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete, preview
           <Stack spacing={1} sx={{ flex: 1, minWidth: 0 }}>
           <Stack direction="row" spacing={1} alignItems="center" useFlexGap sx={{ minWidth: 0 }}>
             <Typography variant="h6" title={result.title} noWrap sx={{ minWidth: 0 }}>{result.title}</Typography>
-            <Chip size="small" variant="outlined" label={result.format.toUpperCase()} />
+            {/* <Chip size="small" variant="outlined" label={result.format.toUpperCase()} /> */}
             <Box sx={{ flex: 1 }} />
             <Tooltip title="Download"><IconButton aria-label={`Download ${result.title}`} href={`/api/v1/documents/${result.document_id}/download`} download><DocumentActionIcon name="download" /></IconButton></Tooltip>
           </Stack>
