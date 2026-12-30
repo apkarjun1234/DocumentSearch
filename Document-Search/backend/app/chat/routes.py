@@ -1,11 +1,12 @@
 import asyncio
+import contextlib
 import inspect
 import json
 import logging
 import re
 import time
 from collections.abc import AsyncIterator
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone, UTC
 from typing import Annotated
 from uuid import UUID, uuid4
 
@@ -149,10 +150,8 @@ async def await_or_stop(awaitable, cancel_event: asyncio.Event):
             stopped.cancel()
         if not operation.done():
             operation.cancel()
-        try:
+        with contextlib.suppress(BaseException):
             await operation
-        except BaseException:
-            pass
 
 
 def bounded_history(
@@ -254,7 +253,7 @@ def recover_interrupted_generations(engine: Engine) -> int:
                 .values(
                     status="failed",
                     error_message="Generation was interrupted by a server restart.",
-                    updated_at=datetime.now(timezone.utc),
+                    updated_at=datetime.now(UTC),
                 )
             )
             return int(result.rowcount or 0)
@@ -482,7 +481,7 @@ def persist_terminal_message(
         message.model = model
         message.error_message = error_message
         message.execution_time_ms = int((time.perf_counter() - started) * 1000)
-        message.updated_at = datetime.now(timezone.utc)
+        message.updated_at = datetime.now(UTC)
         existing = set(
             session.scalars(
                 select(ChatMessageSource.source_identifier).where(
@@ -508,7 +507,7 @@ def persist_terminal_message(
                     source_order=int(source["source_identifier"][1:]),
                 )
             )
-        conversation.last_message_at = datetime.now(timezone.utc)
+        conversation.last_message_at = datetime.now(UTC)
 
 
 async def start_generation(
@@ -558,7 +557,7 @@ async def start_generation(
                     content=question,
                     status="completed",
                     request_id=request_id,
-                    created_at=datetime.now(timezone.utc),
+                    created_at=datetime.now(UTC),
                 )
                 session.add(user)
                 session.flush()
@@ -589,10 +588,10 @@ async def start_generation(
                     .order_by(ChatMessage.created_at, ChatMessage.id)
                 ).all()
                 history = [{"role": row.role, "content": row.content} for row in rows]
-            assistant_created_at = datetime.now(timezone.utc)
+            assistant_created_at = datetime.now(UTC)
             user_created_at = user.created_at
             if user_created_at.tzinfo is None:
-                user_created_at = user_created_at.replace(tzinfo=timezone.utc)
+                user_created_at = user_created_at.replace(tzinfo=UTC)
             if assistant_created_at <= user_created_at:
                 assistant_created_at = user_created_at + timedelta(microseconds=1)
             assistant = ChatMessage(
@@ -608,7 +607,7 @@ async def start_generation(
             session.flush()
             assistant_id = assistant.id
             user_id = user.id
-            conversation.last_message_at = datetime.now(timezone.utc)
+            conversation.last_message_at = datetime.now(UTC)
         generations = getattr(request.app.state, "chat_generations", None)
         if generations is None:
             generations = {}
@@ -792,10 +791,8 @@ async def start_generation(
                                 stopped.cancel()
                             if not next_task.done():
                                 next_task.cancel()
-                            try:
+                            with contextlib.suppress(BaseException):
                                 await next_task
-                            except BaseException:
-                                pass
                         if exhausted:
                             break
                         if not token:

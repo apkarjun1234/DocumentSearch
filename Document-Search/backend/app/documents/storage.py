@@ -153,11 +153,10 @@ def preview_text(root: Path, document_id: UUID) -> Path:
 
 
 def remove_abandoned_files(root: Path, active: set[str]) -> None:
-    for path in root.iterdir():
-        match = MANAGED_FILE.fullmatch(path.name)
-        if match and not is_link(path) and path.is_file():
-            if path.suffix == ".part" or match[1] not in active:
-                path.unlink(missing_ok=True)
+      for path in root.iterdir():
+          match = MANAGED_FILE.fullmatch(path.name)
+          if match and not is_link(path) and path.is_file() and not (path.suffix != ".part" and match[1] in active):
+              path.unlink(missing_ok=True)
 
 
 def is_link(path: Path) -> bool:

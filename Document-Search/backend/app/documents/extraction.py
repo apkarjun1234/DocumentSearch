@@ -6,7 +6,7 @@ import re
 from html.parser import HTMLParser
 from io import StringIO
 from pathlib import Path
-from xml.etree import ElementTree
+from defusedxml import ElementTree
 
 from openpyxl import load_workbook
 
@@ -138,10 +138,8 @@ class _HTMLTextExtractor(HTMLParser):
         if tag == "title":
             self._in_title = True
         if tag == "li":
-            self._parts.append("\n- ")
-        elif tag in {"br", "hr"}:
-            self._parts.append("\n")
-        elif tag in self.BLOCK_TAGS:
+              self._parts.append("\n- ")
+        elif tag in {"br", "hr"} or tag in self.BLOCK_TAGS:
             self._parts.append("\n")
         if tag == "td":
             self._parts.append("\t")

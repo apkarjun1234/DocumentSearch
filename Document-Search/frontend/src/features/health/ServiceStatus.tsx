@@ -3,7 +3,7 @@ import {
   MenuItem, Paper, Skeleton, Stack, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { DocumentActionIcon } from '../documents/DocumentActionIcon'
 import { DocumentFormatBadge } from '../../components/DocumentFormatBadge'
 import { DocumentPreviewDialog } from '../../components/DocumentPreviewDialog'
@@ -33,7 +33,7 @@ type DashboardSummary = {
   largest_documents: DocumentInfo[]
 }
 
-type DashboardRoute = '/documents' | '/search'
+type DashboardRoute = '/documents' | '/search' | '/chat'
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('en-GB', {
@@ -48,7 +48,7 @@ function statusColor(status: DocumentInfo['status']): 'success' | 'error' | 'def
 function QuickAction({ label, detail, icon, onClick }: {
   label: string
   detail: string
-  icon: 'upload' | 'folder' | 'search' | 'recent'
+  icon: 'upload' | 'folder' | 'search' | 'recent' | 'chat'
   onClick: () => void
 }) {
   return <ButtonBase onClick={onClick} sx={{ width: '100%', textAlign: 'left', border: 1, borderColor: 'divider', borderRadius: 2, p: 1.25, '&:hover': { bgcolor: 'action.hover', borderColor: 'primary.light' }, '&.Mui-focusVisible': { outline: 2, outlineColor: 'primary.main', outlineOffset: 2 } }}>
@@ -69,9 +69,11 @@ export function ServiceStatus({ onNavigate }: { onNavigate: (route: DashboardRou
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [modelStatus, setModelStatus] = useState<'loading' | 'ready' | 'failed' | 'unknown'>('unknown')
   const [uploadOpen, setUploadOpen] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [preview, setPreview] = useState<DocumentInfo | null>(null)
+  const loadingStart = useRef<number | null>(null)
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true)
@@ -95,6 +97,32 @@ export function ServiceStatus({ onNavigate }: { onNavigate: (route: DashboardRou
     void load(controller.signal)
     return () => controller.abort()
   }, [attempt, load])
+
+  // -------------------------------------------------------------------
+  // Health‑check for the local Ollama model.
+  // -------------------------------------------------------------------
+  useEffect(() => {
+    const healthController = new AbortController()
+    async function fetchModelStatus() {
+      try {
+        const response = await fetch('/api/v1/health', { signal: healthController.signal })
+        const health = await response.json()
+        const status = health.embedding_model as 'loading' | 'ready' | 'failed' | undefined
+        setModelStatus(status ?? 'unknown')
+        if (status === 'loading' && loadingStart.current === null) {
+          loadingStart.current = Date.now()
+        }
+      } catch {
+        setModelStatus('unknown')
+      }
+    }
+    fetchModelStatus()
+    const interval = window.setInterval(fetchModelStatus, 5000)
+    return () => {
+      healthController.abort()
+      window.clearInterval(interval)
+    }
+  }, [])
 
   function finishUpload(result: ImportSummary) {
     showSnackbar({
@@ -128,6 +156,10 @@ export function ServiceStatus({ onNavigate }: { onNavigate: (route: DashboardRou
       {error && !summary && <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => setAttempt(value => value + 1)}>Retry</Button>}>Dashboard data is unavailable. {error}</Alert>}
       {error && summary && <Alert severity="warning" action={<Button color="inherit" size="small" onClick={() => setAttempt(value => value + 1)}>Retry</Button>}>Dashboard refresh failed. Showing the last loaded data.</Alert>}
 
+      {modelStatus === 'loading' && loadingStart.current !== null && Date.now() - loadingStart.current > 3000 && (
+        <Alert severity="error" action={<Button color="inherit" size="small" onClick={() => setAttempt(value => value + 1)}>Retry</Button>}>The local AI model is unavailable. Check that Ollama is running and the configured model is installed.</Alert>
+      )}
+
       {summary && <>
         <Box component="section" aria-label="Repository statistics" sx={{ display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))', xl: 'repeat(6, minmax(0, 1fr))' }, gap: 1.25 }}>
           <DashboardMetric label="Total documents" value={summary.total_documents.toLocaleString()} detail="In your library" icon="documents" />
@@ -157,6 +189,7 @@ export function ServiceStatus({ onNavigate }: { onNavigate: (route: DashboardRou
             <QuickAction label="Upload files or folder" detail="Add documents to your library" icon="upload" onClick={() => setUploadOpen(true)} />
             <QuickAction label="Browse documents" detail="Manage your document library" icon="folder" onClick={() => onNavigate('/documents')} />
             <QuickAction label="Search documents" detail="Find a relevant passage" icon="search" onClick={() => onNavigate('/search')} />
+            <QuickAction label="AI Chat" detail="Ask questions grounded in your documents" icon="chat" onClick={() => onNavigate('/chat')} />
             <QuickAction label="Recent documents" detail="Jump to the latest uploads" icon="recent" onClick={() => document.getElementById('recent-documents')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
           </Box>
         </Box>
@@ -192,7 +225,7 @@ export function ServiceStatus({ onNavigate }: { onNavigate: (route: DashboardRou
               <StorageByType data={summary.formats} totalBytes={summary.storage_bytes} />
               {summary.largest_documents.length > 0 && <>
                 <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.75, mb: 0.5 }}>Largest documents</Typography>
-                <Stack spacing={0.4}>{summary.largest_documents.slice(0, 3).map(document => <Stack key={document.id} direction="row" justifyContent="space-between" spacing={1} sx={{ minWidth: 0 }}>
+                <Stack spacing={0.4}>{summary.largest_documents.map(document => <Stack key={document.id} direction="row" justifyContent="space-between" spacing={1} sx={{ minWidth: 0 }}>
                   <Typography variant="body2" title={document.name} noWrap sx={{ minWidth: 0 }}>{document.name}</Typography><Typography variant="caption" color="text.secondary" sx={{ flexShrink: 0 }}>{formatSize(document.size)}</Typography>
                 </Stack>)}</Stack>
               </>}

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, UTC
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -24,6 +24,7 @@ from app.chat.routes import (
     wait_for_embedding_model,
 )
 from app.db import Base
+import contextlib
 
 
 def test_create_conversation_returns_serializable_orm_response():
@@ -53,7 +54,7 @@ def test_create_conversation_returns_serializable_orm_response():
 
 
 def test_chat_response_schemas_serialize_orm_relationships():
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     message = ChatMessage(
         id=uuid4(),
         role="assistant",
@@ -465,10 +466,8 @@ def test_await_or_stop_finishes_operation_before_aclose_on_outer_cancellation():
         task = asyncio.create_task(await_or_stop(iterator.__anext__(), asyncio.Event()))
         await asyncio.sleep(0.02)
         task.cancel()
-        try:
+        with contextlib.suppress(asyncio.CancelledError):
             await task
-        except asyncio.CancelledError:
-            pass
         await iterator.aclose()
 
     asyncio.run(verify())

@@ -37,7 +37,7 @@ def test_text_chunking_honors_custom_limits(overlap: int) -> None:
     tokenizer.tokenize = lambda value, **_: value.split()
     chunks = list(text_chunks(text, tokenizer, size=64, overlap=overlap))
     assert all(len(chunk.text.split()) <= 64 for chunk in chunks)
-    for left, right in zip(chunks, chunks[1:]):
+    for left, right in zip(chunks, chunks[1:], strict=False):
         if overlap:
             assert left.text.split()[-overlap:] == right.text.split()[:overlap]
         else:
