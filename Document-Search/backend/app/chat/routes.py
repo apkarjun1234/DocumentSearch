@@ -67,6 +67,7 @@ class SourceView(BaseModel):
     chunk_id: str
     source_excerpt: str
     relevance_score: float
+    contribution_percentage: float | None = None
 
 
 class MessageView(BaseModel):
@@ -82,6 +83,8 @@ class MessageView(BaseModel):
     error_message: str | None = None
     parent_message_id: UUID | None = None
     sources: list[SourceView] = Field(default_factory=list)
+    total_contribution: float | None = None
+    attribution_status: str | None = None
 
 
 class ConversationView(BaseModel):
@@ -456,6 +459,105 @@ def _source_context(retrieval, settings) -> tuple[list[dict], list[str]]:
     return sources, context
 
 
+def calculate_source_contributions(
+    answer_text: str, sources: list[dict]
+) -> dict:
+    """Calculate source contribution percentages based on evidence in the answer.
+
+    Methodology (evidence-weighted, not similarity-scores-alone):
+    1. Parse the generated answer for [S#] citations (e.g., [S1], [S2])
+    2. If no citations found → attribution is unavailable
+    3. Map each cited identifier to its source dict (S1 → sources[0], S2 → sources[1], etc.)
+    4. Group cited chunks by document_id, summing their relevance_scores as evidence weight
+    5. Normalize: each document's total relevance score / grand total * 100
+    6. If total weight is 0, distribute equally among cited documents
+    7. If no documents are cited → attribution unavailable
+
+    Returns:
+        dict with keys:
+        - "attribution_status": "available" or "unavailable"
+        - "total_contribution": float (100.0 when available) or None
+        - "contributions": dict of document_id -> percentage (float)
+    """
+    import re
+
+    # Step 1: Parse answer for [S#] citations
+    citations = re.findall(r"\[S(\d+)\]", answer_text)
+
+    if not citations:
+        return {
+            "attribution_status": "unavailable",
+            "total_contribution": None,
+            "contributions": {},
+        }
+
+    # Step 2: Deduplicate citation numbers and map to source indices
+    # S1 → index 0, S2 → index 1, etc.
+    cited_indices = set(int(c) - 1 for c in citations)  # zero-based indices
+
+    # Filter to only indices that exist in the sources list
+    valid_cited = {idx for idx in cited_indices if 0 <= idx < len(sources)}
+    if not valid_cited:
+        return {
+            "attribution_status": "unavailable",
+            "total_contribution": None,
+            "contributions": {},
+        }
+
+    # Step 3: Group by document_id, summing relevance scores of cited chunks
+    document_weights: dict[str, float] = {}
+    for idx in valid_cited:
+        source = sources[idx]
+        doc_id = str(source["document_id"])
+        score = source["relevance_score"]
+        if doc_id not in document_weights:
+            document_weights[doc_id] = 0.0
+        document_weights[doc_id] += score
+
+    if not document_weights:
+        return {
+            "attribution_status": "unavailable",
+            "total_contribution": None,
+            "contributions": {},
+        }
+
+    # Step 4: Normalize to percentages
+    total_weight = sum(document_weights.values())
+
+    contributions: dict[str, float] = {}
+    if total_weight > 0:
+        for doc_id, weight in document_weights.items():
+            contributions[doc_id] = round(weight / total_weight * 100, 1)
+    else:
+        # Fallback: equal distribution among cited documents
+        num_docs = len(document_weights)
+        if num_docs > 0:
+            equal_share = 100.0 / num_docs
+            for doc_id in document_weights:
+                contributions[doc_id] = round(equal_share, 1)
+
+    return {
+        "attribution_status": "available",
+        "total_contribution": 100.0,
+        "contributions": contributions,
+    }
+
+
+def _set_message_attribution(assistant, content: str, sources: list[dict]) -> None:
+    """Set contribution percentages and attribution status on a message object."""
+    contribution_data = calculate_source_contributions(content, sources)
+    # Add contribution percentage to each source dict
+    for idx, source in enumerate(sources):
+        doc_id = str(source["document_id"])
+        if doc_id in contribution_data["contributions"]:
+            source["contribution_percentage"] = contribution_data["contributions"][doc_id]
+        else:
+            source["contribution_percentage"] = 0.0
+    # Set attribution status on the message object for API response
+    assistant.total_contribution = contribution_data["total_contribution"]
+    assistant.attribution_status = contribution_data["attribution_status"]
+
+
 def persist_terminal_message(
     request: Request,
     *,
@@ -819,6 +921,23 @@ async def start_generation(
 
             if cancel_event.is_set():
                 raise GenerationStopped
+
+            # Calculate source contribution percentages based on evidence in the answer
+            contribution_data = calculate_source_contributions(content, sources)
+            # Add contribution percentage to each source dict
+            for idx, source in enumerate(sources):
+                doc_id = str(source["document_id"])
+                if doc_id in contribution_data["contributions"]:
+                    source["contribution_percentage"] = contribution_data["contributions"][
+                        doc_id
+                    ]
+                else:
+                    source["contribution_percentage"] = 0.0
+
+            # Set attribution status on the message object for API response
+            assistant.total_contribution = contribution_data["total_contribution"]
+            assistant.attribution_status = contribution_data["attribution_status"]
+
             persist_terminal_message(
                 request,
                 message_id=assistant_id,
@@ -838,6 +957,8 @@ async def start_generation(
                 },
             )
         except GenerationStopped:
+            # Calculate contributions for cancelled response
+            _set_message_attribution(assistant, content, sources)
             persist_terminal_message(
                 request,
                 message_id=assistant_id,
@@ -857,6 +978,8 @@ async def start_generation(
                 },
             )
         except asyncio.CancelledError:
+            # Calculate contributions for cancelled response
+            _set_message_attribution(assistant, content, sources)
             try:
                 persist_terminal_message(
                     request,
@@ -874,6 +997,8 @@ async def start_generation(
         except Exception as exc:
             logger.exception("Chat response generation failed")
             message = str(exc)[:480] or "The local AI response could not be generated."
+            # Calculate contributions for failed response
+            _set_message_attribution(assistant, content, sources)
             try:
                 persist_terminal_message(
                     request,

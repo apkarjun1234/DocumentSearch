@@ -1,6 +1,6 @@
 import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import {
-  Alert, Box, Button, Chip, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, DialogTitle,
+  Alert, Box, Button, Chip, CircularProgress, LinearProgress, Collapse, Dialog, DialogActions, DialogContent, DialogTitle,
   Divider, Drawer, IconButton, InputAdornment, InputBase, List, ListItemButton, Menu, MenuItem, Paper,
   Stack, TextField, Tooltip, Typography, SvgIcon,
 } from '@mui/material'
@@ -16,7 +16,7 @@ import { CodeBlock } from './CodeBlock'
 import './chatMarkdown.css'
 
 type Conversation = { id: string; title: string; model: string; created_at: string; updated_at: string; last_message_at: string }
-type Source = { source_identifier: string; document_id: string | null; document_name: string; document_format: string | null; page_number: number | null; section_name: string | null; chunk_id: string; source_excerpt: string; relevance_score: number }
+type Source = { source_identifier: string; document_id: string | null; document_name: string; document_format: string | null; page_number: number | null; section_name: string | null; chunk_id: string; source_excerpt: string; relevance_score: number; contribution_percentage: number | null }
 type Message = { id: string; role: 'user' | 'assistant'; content: string; status: 'pending' | 'generating' | 'completed' | 'cancelled' | 'failed'; created_at?: string; execution_time_ms?: number | null; retrieval_mode?: 'hybrid' | 'keyword'; error_message?: string | null; sources: Source[] }
 type ChatStatus = { enabled: boolean; available: boolean; model_available: boolean; model: string; embedding_status?: 'loading' | 'ready' | 'failed'; error?: string | null }
 type Confirmation = { kind: 'delete' | 'clear'; conversation?: Conversation }
@@ -1634,7 +1634,7 @@ function MessageBlock({
                   '& .MuiButton-endIcon': { ml: 0.35 },
                 }}
               >
-                Sources ({message.sources.length})
+                Sources ({message.sources.length}){message.attribution_status ? ` · ${message.attribution_status}` : ''}
               </Button>
               <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem' }}>
                 {sourcesExpanded ? 'Click a document to preview' : 'Click to show sources'}
@@ -1644,7 +1644,10 @@ function MessageBlock({
             <Collapse in={sourcesExpanded} unmountOnExit>
               <Stack direction="row" spacing={0.65} flexWrap="wrap" useFlexGap sx={{ mt: 1.1 }}>
                 {message.sources.map((source) => {
-                  const label = `${source.source_identifier} · ${source.document_name}${source.page_number ? ` (p.${source.page_number})` : ''}`
+                  const pct = source.contribution_percentage
+                  const label = pct !== null
+                    ? source.source_identifier + " · " + source.document_name + (source.page_number ? " (p." + source.page_number + ")" : "") + " · " + pct + "%"
+                    : source.source_identifier + " · " + source.document_name + (source.page_number ? " (p." + source.page_number + ")" : "")
                   return (
                     <Tooltip key={source.source_identifier} title={source.document_id ? 'Click to preview document' : 'Source excerpt'}>
                       <Chip
@@ -1670,6 +1673,7 @@ function MessageBlock({
 
               <Stack spacing={0.85} sx={{ mt: 1.1 }}>
                 {message.sources.map((source) => {
+                  const pct = source.contribution_percentage
                   const isHighlighted = highlightedSource === source.source_identifier
                   return (
                     <Paper
@@ -1755,10 +1759,26 @@ function MessageBlock({
                           </Typography>
                         </Box>
                       </Stack>
+                      {pct !== null && (
+                        <LinearProgress
+                          size="small"
+                          variant="determinate"
+                          value={pct}
+                          sx={{ mt: 0.25 }}
+                        />
+                      )}
                     </Paper>
                   )
                 })}
               </Stack>
+
+              {message.attribution_status && (
+                <Stack direction="row" alignItems="center" sx={{ mt: 0.75 }}>
+                  <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem' }}>
+                    {message.attribution_status}
+                  </Typography>
+                </Stack>
+              )}
             </Collapse>
           </Box>
         )}

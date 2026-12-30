@@ -101,6 +101,9 @@ class ChatMessageSource(Base):
     document_name: Mapped[str] = mapped_column(String(255), nullable=False)
     document_format: Mapped[str | None] = mapped_column(String(8))
     page_number: Mapped[int | None] = mapped_column(Integer)
+    contribution_percentage: Mapped[float | None] = mapped_column(
+        Float, nullable=True
+    )
     section_name: Mapped[str | None] = mapped_column(String(500))
     source_excerpt: Mapped[str] = mapped_column(Text, nullable=False)
     relevance_score: Mapped[float] = mapped_column(Float, nullable=False)
