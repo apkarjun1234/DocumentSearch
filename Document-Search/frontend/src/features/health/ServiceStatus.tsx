@@ -53,7 +53,7 @@ function QuickAction({ label, detail, icon, onClick }: {
 }) {
   return <ButtonBase onClick={onClick} sx={{ width: '100%', textAlign: 'left', border: 1, borderColor: 'divider', borderRadius: 2, p: 1.25, '&:hover': { bgcolor: 'action.hover', borderColor: 'primary.light' }, '&.Mui-focusVisible': { outline: 2, outlineColor: 'primary.main', outlineOffset: 2 } }}>
     <Stack direction="row" alignItems="center" spacing={1.25} sx={{ width: '100%', minWidth: 0 }}>
-      <Box sx={{ width: 36, height: 36, flexShrink: 0, borderRadius: 1.5, bgcolor: 'action.hover', color: 'primary.main', display: 'grid', placeItems: 'center' }}>
+      <Box sx={{ width: 36, height: 36, flexShrink: 0, borderRadius: 1.5, bgcolor: 'primary.main', color: 'common.white', display: 'grid', placeItems: 'center' }}>
         {icon === 'recent' ? <DashboardIcon name="recent" /> : <DocumentActionIcon name={icon} />}
       </Box>
       <Box sx={{ minWidth: 0, flex: 1 }}><Typography variant="body2" fontWeight={700}>{label}</Typography><Typography variant="caption" color="text.secondary">{detail}</Typography></Box>
@@ -200,7 +200,7 @@ export function ServiceStatus({ onNavigate }: { onNavigate: (route: DashboardRou
             <Paper variant="outlined" sx={{ p: { xs: 1.5, sm: 2 } }}>
               <SectionTitle title="Recent activity" detail="Repository event history" />
               <Stack direction="row" spacing={1.25} alignItems="flex-start">
-                <Box sx={{ width: 34, height: 34, flexShrink: 0, borderRadius: 1.25, bgcolor: 'action.hover', color: 'text.secondary', display: 'grid', placeItems: 'center' }}><DashboardIcon name="recent" /></Box>
+                <Box sx={{ width: 34, height: 34, flexShrink: 0, borderRadius: 1.25, bgcolor: 'primary.main', color: 'common.white', display: 'grid', placeItems: 'center' }}><DashboardIcon name="recent" /></Box>
                 <Box><Typography variant="body2" fontWeight={600}>Activity history is not recorded yet</Typography><Typography variant="caption" color="text.secondary">Uploads and current indexing status are available above. The app does not store past update or deletion events.</Typography></Box>
               </Stack>
             </Paper>

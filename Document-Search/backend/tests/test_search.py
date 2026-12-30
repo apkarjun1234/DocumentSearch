@@ -393,3 +393,28 @@ def test_keyword_search_remains_available_while_model_loads():
         assert response.status_code == 503
         assert response.json()["detail"]["code"] == "model_loading"
     engine.dispose()
+
+
+def test_date_max_filter_does_not_overflow_and_full_text_is_excluded_from_json():
+    from datetime import date
+
+    from app.documents.routes import document_conditions
+    from app.search.routes import MatchingChunk, document_date_conditions
+
+    assert document_date_conditions(None, date.max) == []
+    doc_conds = document_conditions(None, None, None, None, date.max)
+    assert len(doc_conds) == 1
+
+    chunk = MatchingChunk(
+        chunk_id="c-1",
+        snippet="short snippet",
+        full_text="much longer full chunk text",
+        score=0.9,
+        page_start=1,
+        page_end=1,
+        char_start=0,
+        char_end=27,
+    )
+    dumped = chunk.model_dump()
+    assert "full_text" not in dumped
+    assert chunk.full_text == "much longer full chunk text"

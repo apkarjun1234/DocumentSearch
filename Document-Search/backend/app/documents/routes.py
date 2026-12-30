@@ -85,7 +85,7 @@ def document_conditions(
         conditions.append(
             Document.created_at >= datetime.combine(from_date, time.min, tzinfo=UTC)
         )
-    if to_date:
+    if to_date and to_date < date.max:
         conditions.append(
             Document.created_at
             < datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=UTC)

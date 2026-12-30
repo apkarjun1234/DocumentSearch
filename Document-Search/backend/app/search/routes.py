@@ -79,6 +79,7 @@ class SearchRequest(BaseModel):
 class MatchingChunk(BaseModel):
     chunk_id: str
     snippet: str
+    full_text: str | None = Field(default=None, exclude=True)
     score: float
     page_start: int | None
     page_end: int | None
@@ -161,7 +162,7 @@ def document_date_conditions(
         conditions.append(
             Document.created_at >= datetime.combine(from_date, time.min, tzinfo=UTC)
         )
-    if to_date:
+    if to_date and to_date < date.max:
         conditions.append(
             Document.created_at
             < datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=UTC)
@@ -169,7 +170,12 @@ def document_date_conditions(
     return conditions
 
 
-def execute_search(payload: SearchRequest, request: Request) -> SearchResponse:
+def execute_search(
+    payload: SearchRequest,
+    request: Request,
+    *,
+    include_full_text: bool = False,
+) -> SearchResponse:
     started = perf_counter()
     logger.info(
         "Search request received",
@@ -358,6 +364,7 @@ def execute_search(payload: SearchRequest, request: Request) -> SearchResponse:
                 MatchingChunk(
                     chunk_id=source["chunk_id"],
                     snippet=snippet(source["text"], payload.query),
+                    full_text=source["text"] if include_full_text else None,
                     score=score,
                     page_start=source.get("page_start"),
                     page_end=source.get("page_end"),

@@ -26,10 +26,9 @@ export function DashboardMetric({ label, value, detail, icon, accent }: {
   accent?: 'success' | 'warning' | 'error'
 }) {
   const theme = useTheme()
-  const color = accent === 'error' ? theme.palette.error.main : accent === 'warning' ? theme.palette.warning.main : theme.palette.primary.main
-  const bg = accent === 'error' ? theme.palette.error.light : accent === 'warning' ? theme.palette.warning.light : theme.palette.success.light
+  const bg = accent === 'error' ? theme.palette.error.main : accent === 'warning' ? theme.palette.warning.main : theme.palette.primary.main
   return <Paper variant="outlined" sx={{ minWidth: 0, p: 1.75, height: '100%', borderRadius: 2.5, display: 'flex', alignItems: 'flex-start', gap: 1.25 }}>
-    <Box sx={{ width: 38, height: 38, borderRadius: 1.5, flexShrink: 0, bgcolor: bg, color, display: 'grid', placeItems: 'center' }}><DashboardIcon name={icon} /></Box>
+    <Box sx={{ width: 38, height: 38, borderRadius: 1.5, flexShrink: 0, bgcolor: bg, color: theme.palette.common.white, display: 'grid', placeItems: 'center' }}><DashboardIcon name={icon} /></Box>
     <Box sx={{ minWidth: 0 }}>
       <Typography variant="caption" color="text.secondary" display="block">{label}</Typography>
       <Typography variant="h6" sx={{ fontSize: '1.35rem', lineHeight: 1.25, mt: 0.2 }}>{value}</Typography>

@@ -35,7 +35,7 @@ export function BackendAvailability({ children }: { children: ReactNode }) {
           <Typography component="h1" variant="h4">Unable to reach the application</Typography>
           <Typography color="text.secondary">The application service is unavailable or encountered an error. Please try again when it is running.</Typography>
           <Button variant="contained" disabled={checking} onClick={() => void check()} startIcon={checking ? <CircularProgress size={16} color="inherit" /> : undefined}>
-            {checking ? 'Checking?' : 'Try again'}
+            {checking ? 'Checking…' : 'Try again'}
           </Button>
         </Stack>
       </Paper>

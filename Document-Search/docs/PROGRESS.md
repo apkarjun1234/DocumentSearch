@@ -309,6 +309,11 @@ For each phase, add the date, environment and versions, checks run, results, and
 - Restarted the local backend and verified a live cancel after the first SSE delta: `/cancel` returned 202, the stream ended with `cancelled`, the database stored `cancelled`, the temporary conversation was removed, and the backend log had no cleanup errors.
 - Verification: Ruff passed; 76 pytest tests passed; frontend ESLint, TypeScript check and Vite production build passed.
 
+### 2026-12-28 — Preparing-answer progress bar width
+
+- Removed the `maxWidth: 280` cap from the assistant generating-state `LinearProgress` in `ChatPage.tsx` so it spans the full width of the message column; no behavior or API changes.
+- Verification: frontend ESLint, TypeScript check and Vite production build passed (existing bundle-size warning remains).
+
 ### 2026-12-28 — AI Chat latency analysis, streaming progress, and readability polish
 
 - Audited `codex-session-01a25ab5-a9d3-7670-af7f-73185359db49.md` and current chat code: measured retrieval took ~118 ms while TTFT reached 141.9–227.6 s on local CPU because `qwen3:4b` on Ollama 0.40 emitted long unmarked reasoning preambles before `</think>` even with `think: false`, held silently by `ReasoningFilter`. Default `OLLAMA_KEEP_ALIVE=5m`, `AI_CONTEXT_WINDOW=8192`, `RAG_TOP_K=6`, `chunk_limit=3`, and `.env` `SEARCH_RERANK_ENABLED=true` added extra CPU/RAM overhead on the 16 GB host.
@@ -322,3 +327,13 @@ For each phase, add the date, environment and versions, checks run, results, and
 - Verification: Ruff passed (`app tests`); `pytest` passed **78 tests** (including new immediate-streaming test for non-thinking models). Restart FastAPI on port 8000 to activate the updated `.env` and provider code.
 - Sources display update: in `frontend/src/features/chat/ChatPage.tsx`, the Sources section (both document chips and excerpt cards) is now hidden while an assistant response is `pending` or `generating` and renders **collapsed by default** once the response completes (expanding on toggle or inline `[S#]` citation click). Verified with frontend ESLint, `tsc --noEmit`, and Vite production build (existing >500 kB chunk warning remains).
 - AI Chat UI/UX redesign (frontend presentation only; zero backend/API/logic changes): rebuilt `frontend/src/features/chat/ChatPage.tsx` as a seamless edge-to-edge workspace with refined sidebar rail, hairline-separated header with model status pill, open editorial AI messages (`780px` reading column) with streaming caret, compact forest-green user bubbles, hover-reveal message actions with copy checkmark feedback, modern elevated composer with green focus ring and circular send/stop controls, and responsive desktop/tablet/mobile behavior. Added zero-dependency syntax-highlighted `frontend/src/features/chat/CodeBlock.tsx` (language header + Copy/Copied state) and scoped `frontend/src/features/chat/chatMarkdown.css`. Preserved 100% of existing behavior including hidden-while-generating / collapsed-by-default Sources. Verified: ESLint, `tsc --noEmit`, and Vite production build passed (existing >500 kB chunk warning remains; manual browser visual check pending).
+- Audit Phase 1 reliability & bug fixes:
+  - `C-1`: Added `include_full_text` on `execute_search` and excluded `full_text` from `/api/v1/search` JSON responses (`backend/app/search/routes.py`); RAG now reads full chunk text up to `min(2000, budget)` via `_execute_rag_search` (`backend/app/chat/routes.py`) while Search UI keeps ~360-char snippets.
+  - `H-1`: Guarded `to_date < date.max` in `backend/app/documents/routes.py` and `backend/app/search/routes.py` to prevent `OverflowError` HTTP 500s.
+  - `H-2`: Added `route_class=DocumentRoute` to `backend/app/dashboard/routes.py` for loopback Host/Origin CSRF protection.
+  - `H-3`: Added `recover_interrupted_generations(engine)` in `backend/app/chat/routes.py` and wired it into FastAPI lifespan startup (`backend/app/main.py`) to mark orphaned `pending`/`generating` chat messages as `failed`.
+  - `H-4`: Updated `frontend/src/services/apiFetch.ts` to trigger `BACKEND_UNAVAILABLE_EVENT` only on network errors or `502`/`504`, not transient HTTP `500` responses.
+  - `M-3`: Reused `contains_pattern()` with `escape="\\"` in `chat/routes.py` `list_conversations()`.
+  - `L-1`: Fixed `Loading preview?` → `Loading preview…` (`frontend/src/components/DocumentPreviewDialog.tsx`) and `Checking?` → `Checking…` (`frontend/src/components/BackendAvailability.tsx`).
+  - `M-12`: Added `codex-session-*.md` to `.gitignore`.
+  - Verification: Ruff passed (`app tests`); `pytest` passed **82 tests** (4 new regression tests covering dashboard Host/Origin checks, `date.max` + `full_text` exclusion, startup chat recovery, and wildcard escaping + RAG full text); frontend ESLint, `tsc --noEmit`, and Vite build passed (existing >500 kB chunk warning remains). Restart the running FastAPI backend to activate the backend fixes.

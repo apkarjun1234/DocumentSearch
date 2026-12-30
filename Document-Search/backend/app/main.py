@@ -14,6 +14,7 @@ from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.chat.provider import OllamaProvider
+from app.chat.routes import recover_interrupted_generations
 from app.chat.routes import router as chat_router
 from app.config import Settings
 from app.dashboard.routes import router as dashboard_router
@@ -113,6 +114,7 @@ async def lifespan(application: FastAPI) -> AsyncIterator[None]:
     if settings.search_rerank_enabled:
         Thread(target=initialize_reranker, args=(application,), daemon=True).start()
     await to_thread(clean_storage_on_startup, engine, settings.storage_dir)
+    await to_thread(recover_interrupted_generations, engine)
     stop = Event()
     worker = Thread(target=run_worker, args=(engine, settings, document_index, stop))
     worker.start()

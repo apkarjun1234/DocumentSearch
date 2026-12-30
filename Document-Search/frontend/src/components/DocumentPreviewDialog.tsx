@@ -51,7 +51,7 @@ export function DocumentPreviewFrame({ document, page, expanded = false }: { doc
   return <Box className="preview-canvas" role="region" aria-label={`Preview of ${document.name}`}
     tabIndex={0} sx={{ height: expanded ? { xs: '60dvh', md: '75dvh' } : { xs: '52dvh', sm: '65dvh' }, minHeight: 260, overflow: 'auto', p: { xs: 1.5, sm: 3 } }}>
     {!current ? <Stack role="status" alignItems="center" justifyContent="center" spacing={1.5} sx={{ minHeight: 240 }}>
-      <CircularProgress size={24} /><Typography color="text.secondary">Loading preview?</Typography>
+      <CircularProgress size={24} /><Typography color="text.secondary">Loading preview…</Typography>
     </Stack> : current.error ? <Stack role="alert" alignItems="center" justifyContent="center" spacing={1.5} sx={{ minHeight: 240 }}>
       <Typography color="text.secondary">Unable to load this preview.</Typography>
       <Button variant="outlined" onClick={() => { setResult(null); setAttempt(value => value + 1) }}>Try again</Button>

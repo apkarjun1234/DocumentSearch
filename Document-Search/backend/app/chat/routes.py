@@ -12,12 +12,13 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import delete, func, select
+from sqlalchemy import Engine, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.chat.model import ChatConversation, ChatMessage, ChatMessageSource
 from app.documents.http import DocumentRoute, error
+from app.documents.routes import contains_pattern
 from app.search.routes import SearchRequest, execute_search
 
 router = APIRouter(prefix="/api/v1/chat", tags=["AI chat"], route_class=DocumentRoute)
@@ -243,6 +244,25 @@ def create_conversation(payload: ConversationCreate, request: Request):
         return ConversationView.model_validate(conversation)
 
 
+def recover_interrupted_generations(engine: Engine) -> int:
+    """Mark chat responses left pending/generating after a server restart as failed."""
+    try:
+        with Session(engine) as session, session.begin():
+            result = session.execute(
+                update(ChatMessage)
+                .where(ChatMessage.status.in_(("pending", "generating")))
+                .values(
+                    status="failed",
+                    error_message="Generation was interrupted by a server restart.",
+                    updated_at=datetime.now(timezone.utc),
+                )
+            )
+            return int(result.rowcount or 0)
+    except Exception:
+        logger.warning("Startup chat recovery unavailable", exc_info=True)
+        return 0
+
+
 @router.get("/conversations")
 def list_conversations(
     request: Request,
@@ -252,7 +272,8 @@ def list_conversations(
 ):
     conditions = []
     if query and query.strip():
-        conditions.append(ChatConversation.title.ilike(f"%{query.strip()}%"))
+        pattern = contains_pattern(query.strip())
+        conditions.append(ChatConversation.title.ilike(pattern, escape="\\"))
     with Session(request.app.state.engine) as session:
         total = (
             session.scalar(
@@ -396,6 +417,12 @@ def recent_history(session: Session, conversation_id: UUID, limit: int) -> list[
     return [{"role": row.role, "content": row.content} for row in rows]
 
 
+def _execute_rag_search(payload: SearchRequest, request: Request):
+    if "include_full_text" in inspect.signature(execute_search).parameters:
+        return execute_search(payload, request, include_full_text=True)
+    return execute_search(payload, request)
+
+
 def _source_context(retrieval, settings) -> tuple[list[dict], list[str]]:
     sources: list[dict] = []
     context: list[str] = []
@@ -407,7 +434,8 @@ def _source_context(retrieval, settings) -> tuple[list[dict], list[str]]:
             if key in seen or budget <= 0 or len(sources) >= settings.rag_top_k:
                 continue
             seen.add(key)
-            excerpt = chunk.snippet[: min(3000, budget)]
+            excerpt_source = getattr(chunk, "full_text", None) or chunk.snippet
+            excerpt = excerpt_source[: min(2000, budget)]
             budget -= len(excerpt)
             identifier = f"S{len(sources) + 1}"
             source = {
@@ -650,7 +678,7 @@ async def start_generation(
             retrieval_mode = "hybrid" if hybrid_ready else "keyword"
             retrieval = await await_or_stop(
                 asyncio.to_thread(
-                    execute_search,
+                    _execute_rag_search,
                     SearchRequest(
                         query=lookup,
                         mode=retrieval_mode,

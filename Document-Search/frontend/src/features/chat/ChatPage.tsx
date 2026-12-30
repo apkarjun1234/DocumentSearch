@@ -1,7 +1,7 @@
 import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import {
   Alert, Box, Button, Chip, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, DialogTitle,
-  Divider, Drawer, IconButton, InputAdornment, InputBase, LinearProgress, List, ListItemButton, Menu, MenuItem, Paper,
+  Divider, Drawer, IconButton, InputAdornment, InputBase, List, ListItemButton, Menu, MenuItem, Paper,
   Stack, TextField, Tooltip, Typography, SvgIcon,
 } from '@mui/material'
 import { alpha } from '@mui/material/styles'
@@ -117,8 +117,8 @@ function statusMeta(status: ChatStatus | null): { color: string; label: string; 
   if (!status) return { color: '#94A39B', label: 'Checking model status…', pulse: true }
   if (status.enabled === false) return { color: '#94A39B', label: 'AI chat disabled', pulse: false }
   if (!status.available || !status.model_available) return { color: '#C23B32', label: 'Local model unavailable', pulse: false }
-  if (status.embedding_status === 'loading') return { color: '#C87D16', label: 'Search model loading · keyword mode', pulse: true }
-  if (status.embedding_status === 'failed') return { color: '#C87D16', label: 'Keyword retrieval active', pulse: false }
+  if (status.embedding_status === 'loading') return { color: '#C87D16', label: 'Search model loading…', pulse: true }
+  if (status.embedding_status === 'failed') return { color: '#C87D16', label: 'Search model unavailable', pulse: false }
   return { color: '#18794E', label: 'Ready · Local documents', pulse: false }
 }
 
@@ -303,7 +303,7 @@ export function ChatPage() {
         else if (packet.event === 'retrieval') {
           const mode = payload.retrieval_mode === 'keyword' ? 'keyword' : 'hybrid'
           const count = Number(payload.count ?? (payload.sources as Source[] | undefined)?.length ?? 0)
-          setStreamStage(mode === 'keyword' ? `Found ${count} passage${count === 1 ? '' : 's'} (keyword search)…` : `Found ${count} passage${count === 1 ? '' : 's'} · Preparing answer…`)
+          setStreamStage(`Found ${count} passage${count === 1 ? '' : 's'} · Preparing answer…`)
           setMessages((current) => current.map((message) => message.id === (streamMessageId.current ?? temporaryId) ? { ...message, sources: payload.sources as Source[], retrieval_mode: mode } : message))
         } else if (packet.event === 'generation_started') setStreamStage('Generating answer…')
         else if (packet.event === 'progress') {
@@ -1530,21 +1530,6 @@ function MessageBlock({
           <Typography variant="caption" sx={{ fontWeight: 700, fontSize: '0.8rem', color: 'text.primary', letterSpacing: '-0.01em' }}>
             DocuVault AI
           </Typography>
-          {message.retrieval_mode && (
-            <Chip
-              size="small"
-              label={message.retrieval_mode === 'keyword' ? 'Keyword' : 'Hybrid'}
-              sx={{
-                height: 19,
-                fontSize: '0.67rem',
-                fontWeight: 600,
-                bgcolor: '#F1F4F5',
-                color: 'text.secondary',
-                borderRadius: 1,
-                '& .MuiChip-label': { px: 0.8 },
-              }}
-            />
-          )}
         </Stack>
 
         {message.content ? (
@@ -1594,24 +1579,18 @@ function MessageBlock({
             {body}
           </Box>
         ) : waitingForText ? (
-          <Stack spacing={1} sx={{ py: 0.75 }}>
+          <Stack spacing={1.25} sx={{ py: 0.75 }}>
             <Stack direction="row" alignItems="center" spacing={1}>
-              <CircularProgress size={14} thickness={4.5} />
+              <CircularProgress size={16} thickness={4.5} />
               <Typography variant="body2" sx={{ fontSize: '0.86rem', color: 'text.primary', fontWeight: 500 }}>
                 {streamStage || 'Searching documents and preparing an answer…'}
               </Typography>
-              {elapsedSeconds > 0 && (
+              {!/\(\d+s\)$/.test(streamStage) && elapsedSeconds > 0 && (
                 <Typography variant="caption" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
                   {elapsedSeconds}s
                 </Typography>
               )}
             </Stack>
-            <LinearProgress sx={{ height: 3, borderRadius: 99, maxWidth: 280, bgcolor: '#E8EFEB' }} />
-            {elapsedSeconds >= 12 && (
-              <Typography variant="caption" color="text.secondary">
-                Running locally on CPU — please wait while the answer finishes.
-              </Typography>
-            )}
           </Stack>
         ) : null}
 

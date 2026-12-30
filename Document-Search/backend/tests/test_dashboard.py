@@ -96,3 +96,24 @@ def test_dashboard_summary_aggregates_repository_metrics_and_recent_documents():
     assert summary["largest_documents"][0]["name"] == "guide.docx"
     assert invalid_range.status_code == 422
     engine.dispose()
+
+
+def test_dashboard_rejects_untrusted_host_and_origin():
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    app = FastAPI()
+    app.state.engine = engine
+    app.include_router(router)
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        untrusted_origin = client.get(
+            "/api/v1/dashboard/summary",
+            headers={"Origin": "https://evil.example"},
+        )
+    with TestClient(app, base_url="http://untrusted.example") as client:
+        untrusted_host = client.get("/api/v1/dashboard/summary")
+
+    assert untrusted_origin.status_code == 403
+    assert untrusted_host.status_code == 403
+    engine.dispose()

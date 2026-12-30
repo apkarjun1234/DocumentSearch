@@ -6,10 +6,13 @@ from pydantic import BaseModel
 from sqlalchemy import Date, cast, func, select
 from sqlalchemy.orm import Session
 
+from app.documents.http import DocumentRoute
 from app.documents.model import Document
 from app.documents.routes import DocumentView
 
-router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
+router = APIRouter(
+    prefix="/api/v1/dashboard", tags=["dashboard"], route_class=DocumentRoute
+)
 
 
 class UploadActivityPoint(BaseModel):

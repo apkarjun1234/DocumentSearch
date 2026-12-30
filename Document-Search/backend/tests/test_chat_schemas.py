@@ -18,6 +18,7 @@ from app.chat.routes import (
     await_or_stop,
     create_conversation,
     filter_citation_fragment,
+    recover_interrupted_generations,
     router,
     simple_greeting,
     wait_for_embedding_model,
@@ -570,4 +571,93 @@ def test_stream_disconnect_persists_cancelled_response_without_cleanup_error(
         or "already running" in record.getMessage()
         for record in caplog.records
     )
+    engine.dispose()
+
+
+def test_recover_interrupted_generations_marks_pending_and_generating_failed():
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    with Session(engine) as session, session.begin():
+        convo = ChatConversation(title="Interrupted", model="qwen2.5:3b")
+        session.add(convo)
+        session.flush()
+        pending = ChatMessage(
+            conversation_id=convo.id, role="assistant", content="", status="pending"
+        )
+        generating = ChatMessage(
+            conversation_id=convo.id,
+            role="assistant",
+            content="Partial",
+            status="generating",
+        )
+        completed = ChatMessage(
+            conversation_id=convo.id,
+            role="assistant",
+            content="Done",
+            status="completed",
+        )
+        session.add_all([pending, generating, completed])
+        session.flush()
+        ids = (pending.id, generating.id, completed.id)
+
+    recovered = recover_interrupted_generations(engine)
+    assert recovered == 2
+    with Session(engine) as session:
+        assert session.get(ChatMessage, ids[0]).status == "failed"
+        assert session.get(ChatMessage, ids[1]).status == "failed"
+        assert "restart" in (session.get(ChatMessage, ids[1]).error_message or "")
+        assert session.get(ChatMessage, ids[2]).status == "completed"
+    engine.dispose()
+
+
+def test_conversation_search_escapes_sql_wildcards_and_rag_uses_full_text():
+    from app.chat.routes import _source_context
+
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    app = FastAPI()
+    app.include_router(router)
+    app.state.engine = engine
+    app.state.settings = SimpleNamespace(
+        ai_chat_enabled=True, ollama_model="qwen2.5:3b"
+    )
+    app.state.chat_locks = {}
+    app.state.chat_generations = {}
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        client.post("/api/v1/chat/conversations", json={"title": "Q4 100% policy"})
+        client.post("/api/v1/chat/conversations", json={"title": "Normal chat"})
+        assert len(
+            client.get("/api/v1/chat/conversations?query=%25").json()["items"]
+        ) == 1
+        assert len(
+            client.get("/api/v1/chat/conversations?query=_").json()["items"]
+        ) == 0
+
+    full = "First sentence. " + "Detailed clause. " * 40
+    retrieval = SimpleNamespace(
+        results=[
+            SimpleNamespace(
+                document_id=uuid4(),
+                title="policy.pdf",
+                format="pdf",
+                chunks=[
+                    SimpleNamespace(
+                        chunk_id="c-1",
+                        snippet="First sentence…",
+                        full_text=full,
+                        score=0.9,
+                        page_start=2,
+                    )
+                ],
+            )
+        ]
+    )
+    settings = SimpleNamespace(rag_max_context_chars=8000, rag_top_k=4)
+    sources, context = _source_context(retrieval, settings)
+    assert len(sources[0]["source_excerpt"]) == len(full)
+    assert "Detailed clause." in context[0]
     engine.dispose()
