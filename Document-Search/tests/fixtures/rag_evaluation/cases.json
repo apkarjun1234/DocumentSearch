@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "description": "Synthetic DocuVault RAG evaluation. Document IDs are fixture identifiers, not production IDs.",
+  "documents": [
+    {"id": "leave", "filename": "leave.txt", "text": "Employees receive 18 paid leave days each year. Unused leave can be carried forward for up to 5 days."},
+    {"id": "travel", "filename": "travel.txt", "text": "Travel claims must be submitted within 30 days. Managers approve travel claims."},
+    {"id": "backup", "filename": "backup.txt", "text": "Backup records are retained for 90 days. The security team reviews backup failures."},
+    {"id": "long", "filename": "long.txt", "prefix": "Long document introduction.\n", "repeated_text": "Routine filler information with no special marker.\n", "repeat": 6500, "suffix": "At the end of the document, the service recovery code is SAPPHIRE-742.\n"}
+  ],
+  "cases": [
+    {"id": "single_leave", "category": "single_document", "question": "How many paid leave days do employees receive each year?", "relevant_documents": ["leave"], "answerable": true, "expected_facts": ["18 paid leave days"]},
+    {"id": "single_travel", "category": "single_document", "question": "When must travel claims be submitted?", "relevant_documents": ["travel"], "answerable": true, "expected_facts": ["30 days"]},
+    {"id": "compare_two", "category": "multiple_document_comparison", "question": "Compare the travel claim deadline with the backup retention period.", "relevant_documents": ["travel", "backup"], "answerable": true, "expected_facts": ["30 days", "90 days"]},
+    {"id": "unsupported", "category": "no_supporting_answer", "question": "What is the company's annual revenue?", "relevant_documents": [], "answerable": false, "expected_facts": []},
+    {"id": "long_end", "category": "long_document_end", "question": "What is the service recovery code at the end of the document?", "relevant_documents": ["long"], "answerable": true, "expected_facts": ["SAPPHIRE-742"]},
+    {"id": "selected_scope", "category": "selected_document_isolation", "question": "What does the backup document say?", "selected_documents": ["backup"], "relevant_documents": ["backup"], "answerable": true, "expected_facts": ["90 days"]},
+    {"id": "mention_scope", "category": "mention_isolation", "question": "@travel.txt What is the travel claim deadline?", "mentioned_documents": ["travel"], "relevant_documents": ["travel"], "answerable": true, "expected_facts": ["30 days"]},
+    {"id": "selected_no_support", "category": "selected_document_no_support", "question": "How many leave days are provided?", "selected_documents": ["travel"], "relevant_documents": [], "answerable": false, "expected_facts": []}
+  ]
+}

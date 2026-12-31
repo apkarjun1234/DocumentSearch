@@ -21,6 +21,130 @@ def test_scoped_prompt_excludes_previous_assistant_content():
     assert history_for_scope(history, []) == history
 
 
+def test_selected_and_mentioned_scopes_do_not_leak_unselected_passages(monkeypatch):
+    import asyncio
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+    from sqlalchemy.pool import StaticPool
+
+    from app.chat import routes as chat
+
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    first, second = uuid4(), uuid4()
+    with Session(engine) as session:
+        session.add_all(
+            [
+                Document(
+                    id=first,
+                    name="backup.txt",
+                    format="txt",
+                    size=1,
+                    sha256="scope-first",
+                    status="ready",
+                ),
+                Document(
+                    id=second,
+                    name="travel.txt",
+                    format="txt",
+                    size=1,
+                    sha256="scope-second",
+                    status="ready",
+                ),
+            ]
+        )
+        session.commit()
+    passages = {
+        first: "Backup records are retained for 90 days. UNIQUE_BACKUP_SENTINEL.",
+        second: (
+            "Travel claims must be submitted within 30 days. UNIQUE_TRAVEL_SENTINEL."
+        ),
+    }
+    prompts = []
+
+    class Provider:
+        async def status(self):
+            return {"available": True, "model_available": True}
+
+        async def stream(self, messages):
+            prompts.append(messages)
+            if "UNIQUE_BACKUP_SENTINEL" in messages[0]["content"]:
+                yield "Backup records are retained for 90 days. [S1]"
+            else:
+                yield "Travel claims must be submitted within 30 days. [S1]"
+
+    def search(payload, request, *, document_ids=None, **kwargs):
+        assert document_ids and len(document_ids) == 1
+        document_id = document_ids[0]
+        text = passages[document_id]
+        return SimpleNamespace(
+            results=[
+                SimpleNamespace(
+                    document_id=document_id,
+                    title="backup.txt" if document_id == first else "travel.txt",
+                    format="txt",
+                    chunks=[
+                        SimpleNamespace(
+                            chunk_id=f"{document_id}:0",
+                            snippet=text,
+                            full_text=text,
+                            score=0.03,
+                            page_start=None,
+                            matched_modes=["semantic"],
+                        )
+                    ],
+                )
+            ]
+        )
+
+    monkeypatch.setattr(chat, "execute_search", search)
+    app = FastAPI()
+    app.include_router(chat.router)
+    app.state.engine = engine
+    app.state.settings = SimpleNamespace(
+        ai_chat_enabled=True,
+        ollama_model="test",
+        chat_history_max_messages=10,
+        chat_history_max_chars=4000,
+        rag_top_k=4,
+        rag_max_context_chars=4000,
+    )
+    app.state.chat_locks = {}
+    app.state.chat_generations = {}
+    app.state.chat_semaphore = asyncio.Semaphore(1)
+    app.state.embedding_status = "ready"
+    app.state.ollama = Provider()
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        cid = client.post("/api/v1/chat/conversations", json={}).json()["id"]
+        base = f"/api/v1/chat/conversations/{cid}"
+        assert (
+            client.put(
+                f"{base}/documents", json={"document_ids": [str(first)]}
+            ).status_code
+            == 200
+        )
+        first_response = client.post(
+            f"{base}/messages", json={"content": "Summarize backup records"}
+        )
+        assert "event: completed" in first_response.text
+        second_response = client.post(
+            f"{base}/messages",
+            json={
+                "content": "@travel.txt Summarize travel claims",
+                "mentioned_document_ids": [str(second)],
+            },
+        )
+        assert "event: completed" in second_response.text
+    assert "UNIQUE_BACKUP_SENTINEL" in prompts[0][0]["content"]
+    assert "UNIQUE_TRAVEL_SENTINEL" not in str(prompts[0])
+    assert "UNIQUE_TRAVEL_SENTINEL" in prompts[1][0]["content"]
+    assert "UNIQUE_BACKUP_SENTINEL" not in str(prompts[1])
+    engine.dispose()
+
+
 def test_selected_filename_mention_is_removed_only_from_search_question():
     from app.chat.routes import strip_selected_mentions
 
@@ -60,6 +184,35 @@ def test_structured_fallback_only_lists_broad_selected_rows():
     assert attribution["used_sources"][0]["source_excerpt"] == excerpt
     assert attribution["document_sources"][0]["contribution_percentage"] == 100.0
     assert structured_rows_fallback("Which item has lowest stock?", [source]) is None
+    warehouse = structured_rows_fallback(
+        "warehouse details", [source], require_query_match=True
+    )
+    assert warehouse is not None
+    warehouse_answer, warehouse_attribution = warehouse
+    assert "Warehouse: Chennai" in warehouse_answer
+    assert "Warehouse: Coimbatore" in warehouse_answer
+    assert (
+        warehouse_attribution["document_sources"][0]["document_id"]
+        == source["document_id"]
+    )
+    assert (
+        structured_rows_fallback(
+            "warehouse details",
+            [
+                {
+                    **source,
+                    "source_excerpt": "Row 1\nProduct: Keyboard\nPrice: 10",
+                }
+            ],
+        )
+        is None
+    )
+    truncated = {
+        **source,
+        "_excerpt_truncated": True,
+        "source_excerpt": "Row 1\nSKU: A1\nWarehouse: Chen",
+    }
+    assert structured_rows_fallback("warehouse details", [truncated]) is None
     unscoped = structured_rows_fallback(
         "give inventory details", [source], require_query_match=True
     )
@@ -135,13 +288,16 @@ def test_mentioned_spreadsheet_can_return_exact_rows_when_model_is_unverified(
             return {"available": True, "model_available": True}
 
         async def stream(self, messages):
-            assert messages[-1]["content"] == "give inventory details"
+            assert messages[-1]["content"] in {
+                "give inventory details",
+                "warehouse details",
+            }
             yield "The inventory has 999 fictional items [S1]."
 
     app.state.ollama = Provider()
 
     def search(payload, _request, *, document_ids=None, **_kwargs):
-        assert payload.query == "give inventory details"
+        assert payload.query in {"give inventory details", "warehouse details"}
         assert document_ids is None or document_ids == [document_id]
         return SimpleNamespace(
             results=[
@@ -184,6 +340,25 @@ def test_mentioned_spreadsheet_can_return_exact_rows_when_model_is_unverified(
         unscoped_messages = client.get(
             f"/api/v1/chat/conversations/{unscoped_id}/messages"
         ).json()["items"]
+        for scoped in (False, True):
+            warehouse_id = client.post("/api/v1/chat/conversations", json={}).json()[
+                "id"
+            ]
+            payload = {"content": "warehouse details"}
+            if scoped:
+                payload = {
+                    "content": "@inventory.xlsx warehouse details",
+                    "mentioned_document_ids": [str(document_id)],
+                }
+            result = client.post(
+                f"/api/v1/chat/conversations/{warehouse_id}/messages", json=payload
+            )
+            assert "event: completed" in result.text
+            warehouse_message = client.get(
+                f"/api/v1/chat/conversations/{warehouse_id}/messages"
+            ).json()["items"][-1]
+            assert "Warehouse: Chennai" in warehouse_message["content"]
+            assert warehouse_message["sources"][0]["document_id"] == str(document_id)
     assert "event: completed" in response.text
     assert "999 fictional" not in response.text
     assert messages[-2]["content"] == "@inventory.xlsx give inventory details"

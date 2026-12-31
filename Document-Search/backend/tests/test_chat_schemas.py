@@ -469,6 +469,15 @@ def test_history_omits_unverified_assistant_answers():
 
 def test_retry_and_regenerate_reuse_user_turn_without_duplicate_messages(monkeypatch):
     import asyncio
+    from datetime import UTC, datetime
+
+    class FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 1, 1, tzinfo=UTC)
+
+    # Reproduce systems where successive message timestamps have equal precision.
+    monkeypatch.setattr("app.chat.routes.datetime", FixedDatetime)
 
     engine = create_engine(
         "sqlite://",
@@ -755,6 +764,99 @@ def test_stream_disconnect_persists_cancelled_response_without_cleanup_error(
         or "already running" in record.getMessage()
         for record in caplog.records
     )
+    engine.dispose()
+
+
+def test_cancel_endpoint_stops_blocked_generation_and_persists_cancellation(
+    monkeypatch,
+):
+    import asyncio
+    import json
+
+    from app.chat import routes as chat
+
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+
+    async def verify():
+        started = asyncio.Event()
+
+        class Provider:
+            async def status(self):
+                return {"available": True, "model_available": True}
+
+            async def stream(self, messages):
+                started.set()
+                await asyncio.Event().wait()
+                yield "not emitted"
+
+        app = FastAPI()
+        app.state.engine = engine
+        app.state.settings = SimpleNamespace(
+            ai_chat_enabled=True,
+            ollama_model="test",
+            chat_history_max_messages=10,
+            chat_history_max_chars=4000,
+            rag_top_k=4,
+            rag_max_context_chars=4000,
+        )
+        app.state.chat_locks = {}
+        app.state.chat_generations = {}
+        app.state.chat_semaphore = asyncio.Semaphore(1)
+        app.state.embedding_status = "ready"
+        app.state.ollama = Provider()
+        conversation = ChatConversation(model="test")
+        with Session(engine) as session:
+            session.add(conversation)
+            session.commit()
+            conversation_id = conversation.id
+        monkeypatch.setattr(
+            chat,
+            "execute_search",
+            lambda *args, **kwargs: SimpleNamespace(
+                results=[
+                    SimpleNamespace(
+                        document_id=uuid4(),
+                        title="leave.txt",
+                        format="txt",
+                        chunks=[
+                            SimpleNamespace(
+                                chunk_id="c1",
+                                snippet="Employees receive 18 leave days.",
+                                full_text="Employees receive 18 leave days.",
+                                score=1.0,
+                                page_start=None,
+                                matched_modes=["semantic"],
+                            )
+                        ],
+                    )
+                ]
+            ),
+        )
+        request = SimpleNamespace(app=app)
+        response = await chat.start_generation(
+            conversation_id, "Summarize leave", request
+        )
+        stream = response.body_iterator
+        created = await anext(stream)
+        message_id = UUID(json.loads(created.split("data: ", 1)[1])["message_id"])
+        while True:
+            event = await anext(stream)
+            if "event: generation_started" in event:
+                break
+        pending = asyncio.create_task(anext(stream))
+        await asyncio.wait_for(started.wait(), timeout=3)
+        assert chat.cancel_message(message_id, request)["status"] == "cancelling"
+        cancelled = await asyncio.wait_for(pending, timeout=3)
+        assert "event: cancelled" in cancelled
+        await stream.aclose()
+        with Session(engine) as session:
+            assert session.get(ChatMessage, message_id).status == "cancelled"
+        assert conversation_id not in app.state.chat_locks
+
+    asyncio.run(verify())
     engine.dispose()
 
 

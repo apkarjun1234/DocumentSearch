@@ -814,6 +814,7 @@ def _source_context(
             "section_name": None,
             "chunk_id": chunk.chunk_id,
             "source_excerpt": excerpt,
+            "_excerpt_truncated": len(excerpt) < len(excerpt_source),
             "relevance_score": chunk.score,
             "contribution_percentage": None,
         }
@@ -927,8 +928,15 @@ def structured_rows_fallback(
         "tables",
         "data",
     }
-    if any(term not in broad_terms for term in terms) or (
-        require_query_match and not terms
+    if require_query_match and not terms:
+        return None
+    # A short topic such as "warehouse details" is eligible only if it is an
+    # actual column name in the retrieved rows. This does not allow analytical
+    # requests such as "lowest stock" to be answered with arbitrary rows.
+    column_terms = [term for term in terms if term not in broad_terms]
+    if len(column_terms) > 2 or any(
+        term in {"lowest", "highest", "minimum", "maximum", "total", "average"}
+        for term in terms
     ):
         return None
 
@@ -946,6 +954,16 @@ def structured_rows_fallback(
         if key in seen_docs:
             continue
         text = str(source.get("source_excerpt") or "")
+        field_names = {
+            name.casefold().strip()
+            for name in re.findall(r"(?m)^\s*([^:\n]{1,80}):\s*[^\n]+", text)
+            if name.casefold().strip() != "sheet"
+        }
+        field_tokens = {
+            token for name in field_names for token in re.findall(r"[a-z0-9]+", name)
+        }
+        if any(term not in field_tokens for term in column_terms):
+            continue
         if require_query_match:
             matches = sum(
                 bool(
@@ -962,6 +980,12 @@ def structured_rows_fallback(
         for index, header in enumerate(headers):
             end = headers[index + 1].start() if index + 1 < len(headers) else len(text)
             block = text[header.end() : end]
+            if (
+                end == len(text)
+                and source.get("_excerpt_truncated")
+                and not block.endswith("\n")
+            ):
+                block = block.rsplit("\n", 1)[0] if "\n" in block else ""
             block = re.split(r"(?m)^\s*Sheet\s*:", block, maxsplit=1)[0]
             fields = []
             for line in block.splitlines():
@@ -970,6 +994,16 @@ def structured_rows_fallback(
                     fields.append(f"{match.group(1).strip()}: {match.group(2).strip()}")
                 if len(fields) == 12:
                     break
+            if column_terms:
+                row_field_tokens = {
+                    token
+                    for field in fields
+                    for token in re.findall(
+                        r"[a-z0-9]+", field.split(":", 1)[0].casefold()
+                    )
+                }
+                if any(term not in row_field_tokens for term in column_terms):
+                    continue
             if len(fields) >= 2:
                 rows.append((header.group(1), fields))
             if len(displayed) + len(rows) >= 6:
@@ -1163,6 +1197,14 @@ async def start_generation(
                     )
                 )
             scope_documents = validate_scope(session, scope) if scope else []
+            latest_created_at = session.scalar(
+                select(ChatMessage.created_at)
+                .where(ChatMessage.conversation_id == conversation_id)
+                .order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
+                .limit(1)
+            )
+            if latest_created_at is not None and latest_created_at.tzinfo is None:
+                latest_created_at = latest_created_at.replace(tzinfo=UTC)
             if existing_user_id is None:
                 duplicate = session.scalar(
                     select(ChatMessage.id).where(
@@ -1177,13 +1219,19 @@ async def start_generation(
                 history = recent_history(
                     session, conversation_id, settings.chat_history_max_messages
                 )
+                user_created_at = datetime.now(UTC)
+                if (
+                    latest_created_at is not None
+                    and user_created_at <= latest_created_at
+                ):
+                    user_created_at = latest_created_at + timedelta(microseconds=1)
                 user = ChatMessage(
                     conversation_id=conversation_id,
                     role="user",
                     content=question,
                     status="completed",
                     request_id=request_id,
-                    created_at=datetime.now(UTC),
+                    created_at=user_created_at,
                 )
                 session.add(user)
                 session.flush()
@@ -1228,6 +1276,11 @@ async def start_generation(
                 user_created_at = user_created_at.replace(tzinfo=UTC)
             if assistant_created_at <= user_created_at:
                 assistant_created_at = user_created_at + timedelta(microseconds=1)
+            if (
+                latest_created_at is not None
+                and assistant_created_at <= latest_created_at
+            ):
+                assistant_created_at = latest_created_at + timedelta(microseconds=1)
             assistant = ChatMessage(
                 conversation_id=conversation_id,
                 role="assistant",

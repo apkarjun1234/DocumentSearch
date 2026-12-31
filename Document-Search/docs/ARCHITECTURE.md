@@ -93,6 +93,8 @@ SSE events are `created`, `retrieval_started`, `retrieval`, `generation_started`
 
 Known limits: follow-up retrieval uses a lightweight recent-user-question heuristic rather than a query-rewrite model call. Context is bounded by characters and message count rather than a tokenizer-based combined prompt budget. The current document index does not carry section headings, so source section metadata is null. If the embedding model is still loading or failed, chat waits briefly for readiness and otherwise falls back to keyword retrieval, reporting `retrieval_mode` in the SSE `retrieval` event. Local Qwen output can ignore a no-reasoning instruction; the provider filter discards unmarked leading text when it detects a reasoning-close marker, and the 2,048-token default completion budget leaves room for both analysis and the answer on CPU. Synchronous OpenSearch retrieval runs in a worker thread; cancelling the coroutine stops the request/stream path but cannot forcibly terminate an already running Python thread.
 
+`tests/fixtures/rag_evaluation` contains a synthetic RAG evaluation corpus and manual observation procedure. `tests/rag_evaluation.py` scores recorded retrieval, scoped context, answer markers, and human-reviewed claim/citation support separately; missing measurements remain null. It does not create or access application data. Conversation message timestamps are made strictly increasing relative to prior messages within the existing process-local conversation lock to preserve retry and regeneration ordering when clock readings coincide.
+
 ## HTTP interface
 
 All routes use the `/api/v1` prefix. JSON responses use typed schemas and consistent error codes and messages. Preview and download endpoints return file or text responses.
