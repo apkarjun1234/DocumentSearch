@@ -1,5 +1,5 @@
 import {
-  Box, Button, Chip, Container, Dialog, DialogActions, DialogContent,
+  Box, Button, Checkbox, Chip, Container, Dialog, DialogActions, DialogContent,
   DialogTitle, IconButton, LinearProgress, MenuItem, Paper, Skeleton, Stack, Table, TableBody, CircularProgress,
   TableCell, TableContainer, TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
@@ -67,6 +67,9 @@ export function DocumentLibrary() {
   const nextOffset = useRef(0)
   const [documents, setDocuments] = useState<DocumentInfo[] | null>(null)
   const [busy, setBusy] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [openingChat, setOpeningChat] = useState(false)
+  const [selectingAll, setSelectingAll] = useState(false)
   const [exporting, setExporting] = useState<'pdf' | 'xlsx' | null>(null)
   const [loadError, setLoadError] = useState('')
   const [loadErrorPage, setLoadErrorPage] = useState(false)
@@ -195,6 +198,42 @@ export function DocumentLibrary() {
 
   const filtersActive = !!appliedFilters.search || appliedFilters.status.length > 0 || appliedFilters.formats.length > 0 || !!appliedFilters.fromDate || !!appliedFilters.toDate
   const dateRangeInvalid = !!filters.fromDate && !!filters.toDate && filters.fromDate > filters.toDate
+
+  async function chatWithSelected() {
+    if (!selectedIds.length || openingChat) return
+    setOpeningChat(true)
+    let createdId = ''
+    try {
+      const conversation = await request<{ id: string }>('/api/v1/chat/conversations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+      createdId = conversation.id
+      await request(`/api/v1/chat/conversations/${conversation.id}/documents`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document_ids: selectedIds }) })
+      window.history.pushState(null, '', `/chat?conversation=${encodeURIComponent(conversation.id)}`)
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    } catch (error) {
+      if (createdId) await request(`/api/v1/chat/conversations/${createdId}`, { method: 'DELETE' }).catch(() => undefined)
+      showSnackbar({ severity: 'error', message: (error as Error).message })
+    }
+    finally { setOpeningChat(false) }
+  }
+
+  async function selectAllMatching() {
+    if (selectingAll || (appliedFilters.status.length > 0 && !appliedFilters.status.includes('ready'))) return
+    setSelectingAll(true)
+    try {
+      const matching: string[] = []
+      let offset = 0
+      let hasMore = true
+      while (hasMore) {
+        const page = await request<DocumentPage>(documentPageUrl({ ...appliedFilters, status: ['ready'] }, offset, 100))
+        matching.push(...page.items.map(document => document.id))
+        if (new Set([...selectedIds, ...matching]).size > 1000) throw new Error('Select up to 1,000 documents for a conversation.')
+        offset += page.items.length
+        hasMore = page.has_more && page.items.length > 0
+      }
+      setSelectedIds(current => [...new Set([...current, ...matching])])
+    } catch (error) { showSnackbar({ severity: 'error', message: (error as Error).message }) }
+    finally { setSelectingAll(false) }
+  }
 
   async function exportDocuments(format: 'pdf' | 'xlsx') {
     if (total === 0) {
@@ -359,6 +398,13 @@ export function DocumentLibrary() {
           </Box>
         </Paper>
 
+        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
+          <Typography variant="body2">{selectedIds.length} selected</Typography>
+          <Button size="small" disabled={openingChat || selectingAll} onClick={() => void selectAllMatching()}>{selectingAll ? 'Selecting…' : 'Select all matching ready documents'}</Button>
+          <Button size="small" disabled={!selectedIds.length || openingChat || selectingAll} onClick={() => setSelectedIds([])}>Clear selection</Button>
+          <Button variant="contained" disabled={!selectedIds.length || openingChat || selectingAll} onClick={() => void chatWithSelected()}>{openingChat ? 'Opening chat…' : 'Chat with AI'}</Button>
+        </Stack>
+
         {busy || (documents === null && !loadError) ? (
           <LinearProgress aria-label={busy ? 'Updating documents' : 'Loading documents'} />
         ) : null}
@@ -387,7 +433,7 @@ export function DocumentLibrary() {
               </colgroup>
               <TableHead>
                 <TableRow>
-                  <TableCell>Document</TableCell>
+                  <TableCell><Checkbox size="small" inputProps={{ 'aria-label': 'Select all loaded ready documents' }} checked={documents.some(doc => doc.status === 'ready') && documents.filter(doc => doc.status === 'ready').every(doc => selectedIds.includes(doc.id))} indeterminate={documents.some(doc => doc.status === 'ready' && selectedIds.includes(doc.id)) && !documents.filter(doc => doc.status === 'ready').every(doc => selectedIds.includes(doc.id))} onChange={event => setSelectedIds(current => event.target.checked ? [...new Set([...current, ...documents.filter(doc => doc.status === 'ready').map(doc => doc.id)])] : current.filter(id => !documents.some(doc => doc.id === id)))} />Document</TableCell>
                   <TableCell>Date Created</TableCell>
                   <TableCell>Size</TableCell>
                   <TableCell>Status</TableCell>
@@ -400,6 +446,7 @@ export function DocumentLibrary() {
                   <TableRow key={document.id} hover>
                     <TableCell component="th" scope="row">
                       <Stack direction="row" spacing={1.5} alignItems="flex-start">
+                        <Checkbox size="small" checked={selectedIds.includes(document.id)} disabled={document.status !== 'ready' || openingChat} inputProps={{ 'aria-label': `Select ${document.name}` }} onChange={event => setSelectedIds(current => event.target.checked ? [...current, document.id] : current.filter(id => id !== document.id))} />
                         <DocumentFormatBadge format={document.format} />
                         <Box sx={{ minWidth: 0 }}><Typography variant="body2" title={document.name} sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{document.name}</Typography>
                           {document.relative_path && <Typography variant="body2" title={document.relative_path} color="text.secondary" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{document.relative_path}</Typography>}

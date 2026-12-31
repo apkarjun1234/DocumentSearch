@@ -56,6 +56,18 @@ Search history stores query text, mode, selected formats, document creation-date
 
 ## AI Chat and grounded retrieval
 
+Conversation document selections are stored as relational ID/name snapshots.
+An empty selection means all Ready documents; a nonempty selection is validated
+and intersected with Ready IDs before both keyword and vector retrieval. Deleted
+or unavailable selections remain visible and block scoped requests until removed
+or restored. Explicitly selected @mentions override the saved selection for one
+message; the effective message scope is persisted so regeneration uses the same
+IDs. Scoped prompts exclude earlier assistant answers, which may have used other
+documents. The filename-only policy-listing shortcut is disabled for scoped
+requests. The library bulk selector and conversation context support up to 1,000
+documents; a message supports up to 100 mentions. The selector searches Ready
+document metadata using the existing paged document API.
+
 The chat router is a thin HTTP boundary around the existing `execute_search` service and a reusable async Ollama provider. For a user turn, the backend persists the user message and a `generating` assistant row before streaming. It builds a bounded retrieval query from a short follow-up and recent user context, then runs Hybrid search with `record_history=false`. Only Ready-document chunk results are used. The backend deduplicates repeated document/chunk pairs, caps selected excerpts with `RAG_TOP_K` and `RAG_MAX_CONTEXT_CHARS`, and snapshots source identifiers, file names/formats, page where available, chunk ID, excerpt, and retrieval score in the assistant message.
 
 The model receives the retrieved excerpts plus bounded recent conversation history; unverified assistant answers are excluded from that history. The prompt says conversation history resolves intent but is not factual evidence, treats document text as untrusted, and requires citations to retrieved `[S#]` values. Citation filtering occurs during accumulation. The response text is buffered until the evidence matcher checks it; progress events continue during generation. When some claims cannot be matched, the assistant keeps only claims that independently pass the matcher, shows them as one response, and notes the omissions. If no complete claim matches but retrieved text directly matches the question, it shows bounded verbatim excerpts from up to three unique documents; their displayed percentages measure the share of quoted characters, not model influence. Otherwise it returns an insufficient-evidence response. A successful response is emitted and saved as the same terminal content. This lexical heuristic can miss valid paraphrases and cannot prove entailment or factual correctness. Interrupted drafts are discarded. Earlier partially attributed or unattributed responses are preserved but collapsed behind a warning in the UI. Empty retrieval produces a clear insufficient-evidence answer without calling the model. Greetings and thanks are handled without document retrieval. There is no authentication in the single-user MVP; the API is loopback-only and has no per-user ownership boundary.
@@ -84,5 +96,6 @@ All routes use the `/api/v1` prefix. JSON responses use typed schemas and consis
 | `POST /chat/conversations`, `GET /chat/conversations` | Create a conversation or list/filter/paginate conversations by title and recent activity. |
 | `GET /chat/conversations/{id}`, `PATCH /chat/conversations/{id}`, `DELETE /chat/conversations/{id}`, `DELETE /chat/conversations` | Read recent conversation messages, rename, delete one, or clear all. Deletes reject while generation is active. |
 | `GET /chat/conversations/{id}/messages` | Page messages in chronological order, including source snapshots. |
+| `GET /chat/conversations/{id}/documents`, `PUT /chat/conversations/{id}/documents` | Read or replace the persisted document selection. Missing document snapshots remain visible until removed. |
 | `POST /chat/conversations/{id}/messages` | Persist a user turn and stream a grounded response using SSE; accepts an idempotency request UUID. |
 | `POST /chat/messages/{id}/cancel`, `/retry`, `/regenerate`, `GET /chat/messages/{id}/sources` | Stop active generation, create a retry/regenerated assistant version, or retrieve persisted source metadata. |

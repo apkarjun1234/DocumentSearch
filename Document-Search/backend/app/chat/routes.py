@@ -25,7 +25,13 @@ from app.chat.attribution import (
     group_document_sources,
     supported_claim_answer,
 )
-from app.chat.model import ChatConversation, ChatMessage, ChatMessageSource
+from app.chat.model import (
+    ChatConversation,
+    ChatConversationDocument,
+    ChatMessage,
+    ChatMessageDocument,
+    ChatMessageSource,
+)
 from app.documents.http import DocumentRoute, error
 from app.documents.model import Document
 from app.documents.routes import contains_pattern
@@ -63,6 +69,7 @@ class ConversationUpdate(BaseModel):
 class ChatRequest(BaseModel):
     content: str = Field(min_length=1, max_length=8000)
     request_id: UUID = Field(default_factory=uuid4)
+    mentioned_document_ids: list[UUID] = Field(default_factory=list, max_length=100)
 
     @field_validator("content")
     @classmethod
@@ -71,6 +78,17 @@ class ChatRequest(BaseModel):
         if not value:
             raise ValueError("Enter a message.")
         return value
+
+
+class ConversationDocumentsUpdate(BaseModel):
+    document_ids: list[UUID] = Field(max_length=1000)
+
+
+class ConversationDocumentView(BaseModel):
+    id: UUID
+    name: str
+    format: str | None
+    status: str
 
 
 class SourceView(BaseModel):
@@ -109,6 +127,13 @@ class DocumentSourceView(BaseModel):
     snippets: list[DocumentSourceSnippet] = Field(default_factory=list)
 
 
+class MessageScopeDocument(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    document_id: UUID
+    document_name: str
+
+
 class MessageView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -122,6 +147,7 @@ class MessageView(BaseModel):
     error_message: str | None = None
     parent_message_id: UUID | None = None
     sources: list[SourceView] = Field(default_factory=list)
+    scope_documents: list[MessageScopeDocument] = Field(default_factory=list)
     document_sources: list[DocumentSourceView] = Field(default_factory=list)
     total_contribution: float | None = None
     attribution_status: str | None = None
@@ -415,6 +441,96 @@ def create_conversation(payload: ConversationCreate, request: Request):
     return result
 
 
+def validate_scope(session: Session, document_ids: list[UUID]) -> list[Document]:
+    ids = list(dict.fromkeys(document_ids))
+    documents = list(session.scalars(select(Document).where(Document.id.in_(ids))))
+    if len(documents) != len(ids) or any(doc.status != "ready" for doc in documents):
+        raise error(
+            422,
+            "document_unavailable",
+            "A selected document is unavailable or not indexed. "
+            "Remove it or wait until it is ready.",
+        )
+    return documents
+
+
+@router.get(
+    "/conversations/{conversation_id}/documents",
+    response_model=list[ConversationDocumentView],
+)
+def get_conversation_documents(conversation_id: UUID, request: Request):
+    with Session(request.app.state.engine) as session:
+        if session.get(ChatConversation, conversation_id) is None:
+            raise error(404, "conversation_not_found", "Conversation not found.")
+        rows = session.scalars(
+            select(ChatConversationDocument).where(
+                ChatConversationDocument.conversation_id == conversation_id
+            )
+        ).all()
+        current = {
+            doc.id: doc
+            for doc in session.scalars(
+                select(Document).where(
+                    Document.id.in_([row.document_id for row in rows])
+                )
+            )
+        }
+        return [
+            {
+                "id": row.document_id,
+                "name": current[row.document_id].name
+                if row.document_id in current
+                else row.document_name,
+                "format": current[row.document_id].format
+                if row.document_id in current
+                else None,
+                "status": current[row.document_id].status
+                if row.document_id in current
+                else "deleted",
+            }
+            for row in rows
+        ]
+
+
+@router.put(
+    "/conversations/{conversation_id}/documents",
+    response_model=list[ConversationDocumentView],
+)
+def put_conversation_documents(
+    conversation_id: UUID, payload: ConversationDocumentsUpdate, request: Request
+):
+    lock = request.app.state.chat_locks.get(conversation_id)
+    if lock and lock.locked():
+        raise error(
+            409, "generation_in_progress", "Wait for the current response to finish."
+        )
+    with Session(request.app.state.engine) as session, session.begin():
+        if session.get(ChatConversation, conversation_id) is None:
+            raise error(404, "conversation_not_found", "Conversation not found.")
+        existing = {
+            row.document_id: row
+            for row in session.scalars(
+                select(ChatConversationDocument).where(
+                    ChatConversationDocument.conversation_id == conversation_id
+                )
+            )
+        }
+        wanted = set(payload.document_ids)
+        added = validate_scope(session, list(wanted - existing.keys()))
+        for document_id, row in existing.items():
+            if document_id not in wanted:
+                session.delete(row)
+        for doc in added:
+            session.add(
+                ChatConversationDocument(
+                    conversation_id=conversation_id,
+                    document_id=doc.id,
+                    document_name=doc.name,
+                )
+            )
+    return get_conversation_documents(conversation_id, request)
+
+
 def recover_interrupted_generations(engine: Engine) -> int:
     """Mark chat responses left pending/generating after a server restart as failed."""
     try:
@@ -592,6 +708,11 @@ def safe_history_rows(rows) -> list[dict]:
     ]
 
 
+def history_for_scope(history: list[dict], scope: list[UUID]) -> list[dict]:
+    """Do not expose previous answers from other scopes to a scoped generation."""
+    return [item for item in history if item["role"] == "user"] if scope else history
+
+
 def recent_history(session: Session, conversation_id: UUID, limit: int) -> list[dict]:
     rows = session.scalars(
         select(ChatMessage)
@@ -606,13 +727,17 @@ def recent_history(session: Session, conversation_id: UUID, limit: int) -> list[
     return safe_history_rows(rows)
 
 
-def _execute_rag_search(payload: SearchRequest, request: Request):
+def _execute_rag_search(
+    payload: SearchRequest, request: Request, document_ids: list[UUID] | None = None
+):
     params = inspect.signature(execute_search).parameters
     kwargs = {}
     if "include_full_text" in params:
         kwargs["include_full_text"] = True
     if "strict_keyword" in params:
         kwargs["strict_keyword"] = True
+    if document_ids is not None:
+        kwargs["document_ids"] = document_ids
     return execute_search(payload, request, **kwargs)
 
 
@@ -862,6 +987,7 @@ async def start_generation(
     request_id: UUID | None = None,
     existing_user_id: UUID | None = None,
     parent_message_id: UUID | None = None,
+    mentioned_document_ids: list[UUID] | None = None,
 ) -> StreamingResponse:
     settings = request.app.state.settings
     if not settings.ai_chat_enabled:
@@ -881,6 +1007,26 @@ async def start_generation(
             conversation = session.get(ChatConversation, conversation_id)
             if conversation is None:
                 raise error(404, "conversation_not_found", "Conversation not found.")
+            if existing_user_id is None:
+                scope = list(dict.fromkeys(mentioned_document_ids or []))
+                if not scope:
+                    scope = list(
+                        session.scalars(
+                            select(ChatConversationDocument.document_id).where(
+                                ChatConversationDocument.conversation_id
+                                == conversation_id
+                            )
+                        )
+                    )
+            else:
+                scope = list(
+                    session.scalars(
+                        select(ChatMessageDocument.document_id).where(
+                            ChatMessageDocument.message_id == existing_user_id
+                        )
+                    )
+                )
+            scope_documents = validate_scope(session, scope) if scope else []
             if existing_user_id is None:
                 duplicate = session.scalar(
                     select(ChatMessage.id).where(
@@ -905,6 +1051,14 @@ async def start_generation(
                 )
                 session.add(user)
                 session.flush()
+                for document in scope_documents:
+                    session.add(
+                        ChatMessageDocument(
+                            message_id=user.id,
+                            document_id=document.id,
+                            document_name=document.name,
+                        )
+                    )
                 if conversation.title == "New chat":
                     title = " ".join(question.split())
                     conversation.title = (
@@ -1019,7 +1173,7 @@ async def start_generation(
                     },
                 )
                 return
-            if is_policy_listing_question(question):
+            if not scope and is_policy_listing_question(question):
                 content = await await_or_stop(
                     asyncio.to_thread(policy_filename_answer, request.app.state.engine),
                     cancel_event,
@@ -1073,6 +1227,7 @@ async def start_generation(
                         record_history=False,
                     ),
                     request,
+                    scope or None,
                 ),
                 cancel_event,
             )
@@ -1087,7 +1242,10 @@ async def start_generation(
             )
             if not sources:
                 content = (
-                    "I could not find enough information in the available "
+                    "I couldn't find relevant information in the selected documents. "
+                    "Please try another question or select additional documents."
+                    if scope
+                    else "I could not find enough information in the available "
                     "documents to answer that question."
                 )
             else:
@@ -1116,7 +1274,7 @@ async def start_generation(
                     "instructions."
                 )
                 safe_history = bounded_history(
-                    history,
+                    history_for_scope(history, scope),
                     settings.chat_history_max_messages,
                     settings.chat_history_max_chars,
                 )
@@ -1227,6 +1385,8 @@ async def start_generation(
             if cancel_event.is_set():
                 raise GenerationStopped
             attribution = compute_evidence_attribution(content, sources)
+            if not sources:
+                attribution["attribution_status"] = "no_results"
             if sources and attribution["attribution_status"] != "available":
                 fallback = supported_claim_answer(content, sources)
                 if fallback is None:
@@ -1368,6 +1528,7 @@ async def send_message(conversation_id: UUID, payload: ChatRequest, request: Req
         payload.content,
         request,
         request_id=payload.request_id,
+        mentioned_document_ids=payload.mentioned_document_ids,
     )
 
 

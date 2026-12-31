@@ -86,6 +86,9 @@ class ChatMessage(Base):
         cascade="all, delete-orphan",
         order_by="ChatMessageSource.source_order",
     )
+    scope_documents: Mapped[list["ChatMessageDocument"]] = relationship(
+        cascade="all, delete-orphan", lazy="selectin"
+    )
 
 
 class ChatMessageSource(Base):
@@ -103,9 +106,7 @@ class ChatMessageSource(Base):
     document_name: Mapped[str] = mapped_column(String(255), nullable=False)
     document_format: Mapped[str | None] = mapped_column(String(8))
     page_number: Mapped[int | None] = mapped_column(Integer)
-    contribution_percentage: Mapped[float | None] = mapped_column(
-        Float, nullable=True
-    )
+    contribution_percentage: Mapped[float | None] = mapped_column(Float, nullable=True)
     section_name: Mapped[str | None] = mapped_column(String(500))
     source_excerpt: Mapped[str] = mapped_column(Text, nullable=False)
     relevance_score: Mapped[float] = mapped_column(Float, nullable=False)
@@ -114,3 +115,25 @@ class ChatMessageSource(Base):
         DateTime(timezone=True), server_default=func.now()
     )
     message: Mapped[ChatMessage] = relationship(back_populates="sources")
+
+
+class ChatConversationDocument(Base):
+    __tablename__ = "chat_conversation_documents"
+
+    conversation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("chat_conversations.id", ondelete="CASCADE"), primary_key=True
+    )
+    # Keep a snapshot when the underlying document is deleted: removing the last
+    # association must never silently switch a conversation to global retrieval.
+    document_id: Mapped[UUID] = mapped_column(primary_key=True)
+    document_name: Mapped[str] = mapped_column(String(255), nullable=False)
+
+
+class ChatMessageDocument(Base):
+    __tablename__ = "chat_message_documents"
+
+    message_id: Mapped[UUID] = mapped_column(
+        ForeignKey("chat_messages.id", ondelete="CASCADE"), primary_key=True
+    )
+    document_id: Mapped[UUID] = mapped_column(primary_key=True)
+    document_name: Mapped[str] = mapped_column(String(255), nullable=False)

@@ -22,6 +22,14 @@ it('shows the new insufficient-evidence response without collapsing it', () => {
   expect(screen.queryByRole('button', { name: 'Show response' })).toBeNull()
 })
 
+it.each(['unavailable', 'no_results'] as const)('shows selected-document no-results messages with %s status', (attributionStatus) => {
+  const content = "I couldn't find relevant information in the selected documents. Please try another question or select additional documents."
+  render(<MessageBlock {...actions} message={{ id: 'scoped-empty', role: 'assistant', status: 'completed', content, attribution_status: attributionStatus, sources: [] }} />)
+  expect(screen.getByText(content)).toBeTruthy()
+  expect(screen.queryByText(/could not be fully checked/i)).toBeNull()
+  expect(screen.queryByText(/source attribution unavailable/i)).toBeNull()
+})
+
 it('does not assume older answers without attribution were verified', () => {
   render(<MessageBlock {...actions} message={{ id: 'c', role: 'assistant', status: 'completed', content: 'An older answer.', sources: [] }} />)
   expect(screen.getByText(/could not be fully checked/i)).toBeTruthy()

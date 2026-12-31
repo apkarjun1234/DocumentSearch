@@ -406,6 +406,7 @@ def execute_search(
     *,
     include_full_text: bool = False,
     strict_keyword: bool = False,
+    document_ids: list[UUID] | None = None,
 ) -> SearchResponse:
     started = perf_counter()
     logger.info(
@@ -441,12 +442,23 @@ def execute_search(
     limit = settings.search_candidate_limit
     with Session(request.app.state.engine) as session:
         eligible_query = select(Document.id).where(Document.status == "ready")
+        if document_ids is not None:
+            eligible_query = eligible_query.where(Document.id.in_(document_ids))
         if payload.formats:
             eligible_query = eligible_query.where(Document.format.in_(payload.formats))
         eligible_query = eligible_query.where(
             *document_date_conditions(payload.from_date, payload.to_date)
         )
         eligible = [str(value) for value in session.scalars(eligible_query)]
+        if document_ids is not None and set(eligible) != {
+            str(document_id) for document_id in document_ids
+        }:
+            raise error(
+                422,
+                "document_unavailable",
+                "A selected document is unavailable or not indexed. "
+                "Remove it or wait until it is ready.",
+            )
     logger.info(
         "Search document eligibility applied",
         extra={
@@ -592,6 +604,8 @@ def execute_search(
         final_query = select(Document).where(
             Document.id.in_(identifiers), Document.status == "ready"
         )
+        if document_ids is not None:
+            final_query = final_query.where(Document.id.in_(document_ids))
         final_query = final_query.where(
             *document_date_conditions(payload.from_date, payload.to_date)
         )

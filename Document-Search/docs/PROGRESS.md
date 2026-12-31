@@ -1,5 +1,37 @@
 # Project progress
 
+## Document-scoped chat
+
+- Fixed selected-document searches with no matching passages being hidden as
+  unverified answers. New no-results responses carry a distinct status; the UI
+  also recognizes the existing saved response without rewriting chat history.
+  Verification: 20 focused backend tests, seven message-display tests, frontend
+  lint/build and backend Ruff passed. The existing bundle-size warning remains.
+  A headless Edge check of the reported saved conversation confirmed the
+  no-results message is visible. The running backend still emits the legacy
+  status and needs a restart to serve the new status; the frontend handles both.
+
+- Added a migration for conversation selection snapshots and message retrieval
+  scopes. Unavailable saved selections remain selected and block retrieval.
+  Mentions override the conversation scope only for their message; retry uses
+  the original message scope. Migration `0016_chat_document_context` was
+  applied to the local PostgreSQL database.
+- Scoped retrieval intersects the saved IDs with Ready documents before both
+  keyword and vector candidate selection, and rechecks IDs when returning hits.
+  Scoped chats bypass the global filename-listing shortcut.
+- Added document-list selection and bulk selection, conversation selection
+  controls, debounced @mention search, and saved per-message scope indicators.
+  The existing paged API supplies Ready document metadata for both pickers.
+- Verification in a separate Python 3.12 environment with non-lockfile
+  dependencies: 116 backend tests passed; Ruff, frontend lint, build and 21
+  frontend tests passed. The build retains its large-bundle warning. A live
+  local PostgreSQL/OpenSearch/Ollama test used keyword fallback, verified scoped
+  retrieval and SSE completion, and checked that its citation belonged to the
+  selected document. A separate live hybrid-filter check used a vector read
+  from the existing index rather than a newly computed query embedding. Browser
+  interaction and live streaming interruption have not been verified. The
+  already-running backend must restart to load these changes.
+
 - 2026-12-11: Centered the search loading state in a dedicated results surface and kept updates with existing results compact and centered. Frontend ESLint, TypeScript and the Vite production build passed; the existing bundle-size warning remains. Browser visual verification remains pending.
 
 - 2026-12-11: Made collapsed desktop navigation items circular for selected and hover states and stored the desktop collapse preference in localStorage, with a fallback when storage is unavailable. Mobile drawer behavior is unchanged. Frontend ESLint, TypeScript and the Vite production build passed; the existing bundle-size warning remains. Browser refresh and hover verification remains pending.

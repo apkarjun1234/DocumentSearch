@@ -1,6 +1,6 @@
 import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import {
-  Alert, Box, Button, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, DialogTitle,
+  Alert, Box, Button, Chip, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, DialogTitle,
   Divider, Drawer, IconButton, InputAdornment, InputBase, List, ListItemButton, Menu, MenuItem, Paper,
   Stack, TextField, Tooltip, Typography, SvgIcon,
 } from '@mui/material'
@@ -14,13 +14,14 @@ import { DocumentActionIcon } from '../documents/DocumentActionIcon'
 import { useSnackbar } from '../../components/snackbar/useSnackbar'
 import { CodeBlock } from './CodeBlock'
 import { formatChatError } from './formatChatError'
+import { DocumentContext, documentLabel, mentionQueryBeforeCursor, useDocumentSearch, type ContextDocument } from './DocumentContext'
 import './chatMarkdown.css'
 
 type Conversation = { id: string; title: string; model: string; created_at: string; updated_at: string; last_message_at: string }
 type Source = { source_identifier: string; document_id: string | null; document_name: string; document_format: string | null; page_number: number | null; section_name: string | null; chunk_id: string; source_excerpt: string; relevance_score: number; contribution_percentage?: number | null }
 type DocumentSourceSnippet = { source_identifier: string; chunk_id: string; page_number: number | null; section_name: string | null; source_excerpt: string; relevance_score: number; contribution_percentage?: number | null }
 type DocumentSource = { document_id: string | null; document_name: string; document_format: string | null; contribution_percentage?: number | null; chunk_ids: string[]; page_numbers: number[]; max_relevance_score: number; snippets: DocumentSourceSnippet[] }
-type Message = { id: string; role: 'user' | 'assistant'; content: string; status: 'pending' | 'generating' | 'completed' | 'cancelled' | 'failed'; created_at?: string; execution_time_ms?: number | null; retrieval_mode?: 'hybrid' | 'keyword'; error_message?: string | null; sources: Source[]; document_sources?: DocumentSource[]; total_contribution?: number | null; attribution_status?: string | null }
+type Message = { id: string; role: 'user' | 'assistant'; content: string; status: 'pending' | 'generating' | 'completed' | 'cancelled' | 'failed'; created_at?: string; execution_time_ms?: number | null; retrieval_mode?: 'hybrid' | 'keyword'; error_message?: string | null; sources: Source[]; scope_documents?: { document_id: string; document_name: string }[]; document_sources?: DocumentSource[]; total_contribution?: number | null; attribution_status?: string | null }
 type ChatStatus = { enabled: boolean; available: boolean; model_available: boolean; model: string; embedding_status?: 'loading' | 'ready' | 'failed'; error?: string | null }
 type Confirmation = { kind: 'delete' | 'clear'; conversation?: Conversation }
 type EventPacket = { event: string; data: Record<string, unknown> }
@@ -175,6 +176,14 @@ export function ChatPage() {
   const [activeId, setActiveId] = useState(initialConversationId)
   const [messages, setMessages] = useState<Message[]>([])
   const [draft, setDraft] = useState('')
+  const [context, setContext] = useState<ContextDocument[] | null>(null)
+  const [contextSaving, setContextSaving] = useState(false)
+  const [contextError, setContextError] = useState('')
+  const [contextReload, setContextReload] = useState(0)
+  const [mentions, setMentions] = useState<ContextDocument[]>([])
+  const [mentionQuery, setMentionQuery] = useState<string | null>(null)
+  const [mentionIndex, setMentionIndex] = useState(0)
+  const mentionSearch = useDocumentSearch(mentionQuery ?? '', mentionQuery !== null)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<ChatStatus | null>(null)
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -210,6 +219,9 @@ export function ChatPage() {
     setActiveId(id)
     persistConversationId(id)
     setMessages([])
+    setContext(null)
+    setMentions([])
+    setMentionQuery(null)
     setDraft(drafts[id] ?? '')
     setSidebarOpen(false)
   }, [draft, drafts])
@@ -243,6 +255,16 @@ export function ChatPage() {
   }
 
   useEffect(() => { void loadConversations('') }, [loadConversations])
+  useEffect(() => {
+    if (!activeId) { setContext([]); return }
+    const controller = new AbortController()
+    setContext(null)
+    setContextError('')
+    void request<ContextDocument[]>(`/api/v1/chat/conversations/${activeId}/documents`, { signal: controller.signal }).then(setContext).catch((error: Error) => {
+      if (error.name !== 'AbortError') setContextError(`Could not load document context: ${error.message}`)
+    })
+    return () => controller.abort()
+  }, [activeId, contextReload])
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadConversations(query) }, query ? 250 : 0)
     return () => window.clearTimeout(timer)
@@ -283,6 +305,43 @@ export function ChatPage() {
       setMessages([])
       composerRef.current?.focus()
     } catch (error) { notify({ message: (error as Error).message, severity: 'error' }) }
+  }
+
+  async function updateContext(documents: ContextDocument[]) {
+    if (contextSaving || busy) return
+    setContextSaving(true)
+    let createdId = ''
+    try {
+      let id = activeRef.current
+      if (!id) {
+        const created = await request<Conversation>('/api/v1/chat/conversations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
+        id = created.id
+        createdId = id
+        setConversations(current => [created, ...current])
+      }
+      const saved = await request<ContextDocument[]>(`/api/v1/chat/conversations/${id}/documents`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document_ids: documents.map(document => document.id) }) })
+      if (!activeRef.current) { activeRef.current = id; setActiveId(id); persistConversationId(id) }
+      if (activeRef.current === id) setContext(saved)
+    } catch (error) {
+      if (createdId) {
+        await request(`/api/v1/chat/conversations/${createdId}`, { method: 'DELETE' }).catch(() => undefined)
+        setConversations(current => current.filter(item => item.id !== createdId))
+      }
+      notify({ severity: 'error', message: (error as Error).message })
+    }
+    finally { setContextSaving(false) }
+  }
+
+  function chooseMention(document: ContextDocument) {
+    const cursor = composerRef.current?.selectionStart ?? draft.length
+    const before = draft.slice(0, cursor)
+    if (mentionQueryBeforeCursor(before, before.length) === null) return
+    const start = before.lastIndexOf('@')
+    setDraft(`${draft.slice(0, start)}${draft.slice(cursor)}`)
+    setMentions(current => current.some(item => item.id === document.id) ? current : [...current, document])
+    setMentionQuery(null)
+    setMentionIndex(0)
+    composerRef.current?.focus()
   }
 
   async function refreshMessages(id: string) {
@@ -447,8 +506,13 @@ export function ChatPage() {
 
   async function send(event?: FormEvent) {
     event?.preventDefault()
-    const content = draft.trim()
-    if (!content || busy) return
+    const question = draft.trim()
+    if (!question || busy || context === null || contextSaving) return
+    if (!mentions.length && context.some(document => document.status !== 'ready')) {
+      notify({ severity: 'warning', message: 'Remove unavailable selected documents before sending.' }); return
+    }
+    const content = `${mentions.map(document => `@${document.name}`).join(' ')}${mentions.length ? ' ' : ''}${question}`
+    const mentionedIds = mentions.map(document => document.id)
     let id = activeRef.current
     try {
       if (!id) {
@@ -461,9 +525,11 @@ export function ChatPage() {
         setMessages([])
       }
       setDraft('')
+      setMentions([])
+      setMentionQuery(null)
       setDrafts((current) => ({ ...current, [id]: '' }))
       nearBottom.current = true
-      await consumeStream(`/api/v1/chat/conversations/${id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content, request_id: crypto.randomUUID() }) }, id, content)
+      await consumeStream(`/api/v1/chat/conversations/${id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content, request_id: crypto.randomUUID(), mentioned_document_ids: mentionedIds }) }, id, content)
     } catch (error) { notify({ message: (error as Error).message, severity: 'error' }) }
   }
 
@@ -1159,6 +1225,14 @@ export function ChatPage() {
         }}
       >
         <Box sx={{ maxWidth: 780, mx: 'auto' }}>
+          {context === null ? contextError ? <Alert severity="error" action={<Button size="small" onClick={() => setContextReload(current => current + 1)}>Retry</Button>}>{contextError}</Alert> : <Typography variant="caption">Loading document context…</Typography> : <DocumentContext value={context} disabled={busy || contextSaving} onChange={documents => void updateContext(documents)} />}
+          {!!mentions.length && <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap" sx={{ mb: 1 }}>
+            <Typography variant="caption" sx={{ alignSelf: 'center' }}>This message only:</Typography>
+            {mentions.map(document => <Chip key={document.id} size="small" color="primary" variant="outlined" label={`@${document.name}`} title={documentLabel(document)} onDelete={() => setMentions(current => current.filter(item => item.id !== document.id))} />)}
+          </Stack>}
+          {mentionQuery !== null && <Paper variant="outlined" role="listbox" aria-label="Mention documents" sx={{ maxHeight: 220, overflow: 'auto', mb: 1 }}>
+            {mentionSearch.loading ? <Typography sx={{ p: 1 }} variant="body2">Searching documents…</Typography> : mentionSearch.error ? <Typography sx={{ p: 1 }} color="error" variant="body2">{mentionSearch.error}</Typography> : mentionSearch.documents.length === 0 ? <Typography sx={{ p: 1 }} variant="body2">No matching ready documents.</Typography> : mentionSearch.documents.map((document, index) => <ListItemButton key={document.id} role="option" aria-selected={index === mentionIndex} selected={index === mentionIndex} onMouseDown={event => event.preventDefault()} onClick={() => chooseMention(document)}><Typography variant="body2">{documentLabel(document)}</Typography></ListItemButton>)}
+          </Paper>}
           <Stack
             direction="row"
             spacing={0.75}
@@ -1187,9 +1261,17 @@ export function ChatPage() {
               disabled={composerDisabled}
               onChange={(event) => {
                 setDraft(event.target.value)
+                const before = event.target.value.slice(0, event.target.selectionStart ?? event.target.value.length)
+                setMentionQuery(mentionQueryBeforeCursor(before, before.length))
+                setMentionIndex(0)
                 if (activeRef.current) setDrafts((current) => ({ ...current, [activeRef.current]: event.target.value }))
               }}
               onKeyDown={(event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+                if (mentionQuery !== null) {
+                  if (event.key === 'Escape') { event.preventDefault(); setMentionQuery(null); return }
+                  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') { event.preventDefault(); setMentionIndex(current => Math.max(0, Math.min(mentionSearch.documents.length - 1, current + (event.key === 'ArrowDown' ? 1 : -1)))); return }
+                  if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); if (!mentionSearch.loading && mentionSearch.documents[mentionIndex]) chooseMention(mentionSearch.documents[mentionIndex]); return }
+                }
                 if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault()
                   void send()
@@ -1237,7 +1319,7 @@ export function ChatPage() {
                   <IconButton
                     type="submit"
                     aria-label="Send message"
-                    disabled={!draft.trim() || status?.enabled === false}
+                    disabled={!draft.trim() || status?.enabled === false || context === null || contextSaving}
                     sx={{
                       width: 36,
                       height: 36,
@@ -1383,9 +1465,15 @@ export function MessageBlock({
   const hasAttribution =
     (message.attribution_status === 'available' || message.attribution_status === 'partial' || message.attribution_status === 'filtered' || message.attribution_status === 'extractive') &&
     documentSources.some((doc) => typeof doc.contribution_percentage === 'number')
+  const noResults = message.attribution_status === 'no_results' || (
+    (message.attribution_status == null || message.attribution_status === 'unavailable') &&
+    message.sources.length === 0 &&
+    message.content === "I couldn't find relevant information in the selected documents. Please try another question or select additional documents."
+  )
   const unverifiedHistory = assistant && message.status === 'completed' &&
     (message.attribution_status == null || message.attribution_status === 'partial' || message.attribution_status === 'unavailable') &&
     Boolean(message.content) &&
+    !noResults &&
     !message.content.startsWith('Hello! Ask me a question about the documents in your DocuVault library.') &&
     !message.content.startsWith("You're welcome. Let me know if you have another question about your documents.") &&
     !message.content.startsWith("I couldn't verify an answer from the available document passages.") &&
@@ -1413,7 +1501,7 @@ export function MessageBlock({
     assistant &&
     message.status === 'completed' &&
     documentSources.length === 0 &&
-    message.attribution_status === 'unavailable'
+    message.attribution_status === 'unavailable' && !noResults
   const durationLabel = assistant && message.status !== 'generating' ? formatDuration(message.execution_time_ms) : ''
 
   const revealSource = useCallback((identifier: string) => {
@@ -1565,6 +1653,7 @@ export function MessageBlock({
           >
             {message.content}
           </Box>
+          {message.scope_documents && <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5, textAlign: 'right' }}>{message.scope_documents.length ? `Scope: ${message.scope_documents.map(document => document.document_name).join(', ')}` : 'Scope: All Documents'}</Typography>}
           <Stack
             direction="row"
             justifyContent="flex-end"
