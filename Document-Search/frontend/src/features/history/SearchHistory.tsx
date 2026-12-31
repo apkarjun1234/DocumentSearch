@@ -30,7 +30,7 @@ function SearchHistoryRow({ item, onRun, onDelete }: {
       <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap gap={0.75} sx={{ mt: 0.75 }}>
         <Chip size="small" color={item.result_count ? 'success' : 'default'} label={item.result_count ? 'Results found' : 'No results'} />
         <Typography variant="body2" color="text.secondary">
-          {item.result_count} documents · {Math.round(item.took_ms)} ms · <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString()}</time>
+          {item.result_count} ranked documents · {Math.round(item.took_ms)} ms · <time dateTime={item.created_at}>{new Date(item.created_at).toLocaleString()}</time>
         </Typography>
         {(!item.filter_metadata_known || (item.occurrence_count ?? 1) > 1) && <Tooltip title={item.filter_metadata_known ? 'Earlier equivalent saved entries are grouped under this latest search.' : 'Older entries are grouped because their original filters were not stored.'}>
           <Chip size="small" variant="outlined" label={item.occurrence_count ? `${item.occurrence_count} saved occurrences` : 'Legacy grouped'} />

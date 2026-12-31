@@ -9,10 +9,11 @@ import { useInfiniteScroll } from '../../hooks/useInfiniteScroll'
 import { getHistory, type HistoryEntry, type SearchMode } from '../history/api'
 import { DocumentActionIcon } from '../documents/DocumentActionIcon'
 import { LabeledInput } from '../../components/LabeledInput'
+import { SearchResultsSummary } from './SearchResultsSummary'
 
 type Chunk = { chunk_id: string; snippet: string; score: number; page_start: number | null; page_end: number | null }
 type Result = { document_id: string; title: string; format: string; score: number; chunks: Chunk[] }
-type Response = { results: Result[]; total: number; page: number; page_size: number; took_ms: number; candidate_limit: number }
+type Response = { results: Result[]; total: number; page: number; page_size: number; took_ms: number; candidate_limit: number; has_next_page?: boolean; candidate_limit_reached?: boolean }
 
 function Highlight({ text, query }: { text: string; query: string }) {
   const terms = query.match(/[\p{L}\p{N}_]+/gu) ?? []
@@ -112,7 +113,7 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete, preview
       if (requestNumber.current !== current) return
       setSubmitted(search)
       if (page === 1 && recordHistory) { setLatestExecution(search.execution_id); onSearchComplete() }
-      setHasNextPage(result.results.length > 0 && result.page * result.page_size < result.total)
+      setHasNextPage(result.has_next_page ?? (result.results.length > 0 && result.page * result.page_size < result.total))
       setResponse(previous => {
         if (page === 1 || !previous) return result
         const known = new Set(previous.results.map(item => item.document_id))
@@ -290,7 +291,7 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete, preview
       {!!recent.length && <Paper className="workspace-card recent-searches" variant="outlined" sx={{ p: { xs: 1.5, sm: 2 } }}>
         <Typography variant="subtitle1">Recent searches</Typography>
         <Stack direction="row" flexWrap="wrap" useFlexGap gap={1} sx={{ mt: 1 }}>
-          {recent.map(item => <Tooltip key={item.id} title={`${item.mode} · ${item.result_count} results${item.formats?.length ? ` · ${item.formats.map(format => format.toUpperCase()).join(', ')}` : ''}${item.from_date || item.to_date ? ` · ${item.from_date || 'Any'} to ${item.to_date || 'Any'}` : ''}${item.filter_metadata_known ? '' : ' · Original filters were not saved'}`}>
+          {recent.map(item => <Tooltip key={item.id} title={`${item.mode} · ${item.result_count} ranked documents${item.formats?.length ? ` · ${item.formats.map(format => format.toUpperCase()).join(', ')}` : ''}${item.from_date || item.to_date ? ` · ${item.from_date || 'Any'} to ${item.to_date || 'Any'}` : ''}${item.filter_metadata_known ? '' : ' · Original filters were not saved'}`}>
             <Chip label={item.query} variant="outlined" clickable onClick={() => {
               const formats = item.formats ?? []
               const start = item.from_date ?? ''
@@ -319,8 +320,8 @@ export function SearchPage({ initialSearch, onPreview, onSearchComplete, preview
             <Box><Typography variant="subtitle1">Searching your documents</Typography><Typography variant="body2" color="text.secondary">Finding relevant passages…</Typography></Box>
           </Stack>
         </Paper>)}
-      {response && <Typography color="text.secondary">{response.total} documents found in {Math.round(response.took_ms)} ms · Showing {response.results.length}</Typography>}
-      {response?.total === 0 && !loading && <Paper className="workspace-card" variant="outlined" sx={{ p: { xs: 2, sm: 3 }, textAlign: 'center' }}><Typography variant="h6" gutterBottom>No matching passages found</Typography><Typography color="text.secondary">Try a different question or different words.</Typography></Paper>}
+      {response && <SearchResultsSummary total={response.total} shown={response.results.length} tookMs={response.took_ms} candidateLimitReached={response.candidate_limit_reached} />}
+      {response?.total === 0 && !loading && <Paper className="workspace-card" variant="outlined" sx={{ p: { xs: 2, sm: 3 }, textAlign: 'center' }}><Typography variant="h6" gutterBottom>No matching passages in these results</Typography><Typography color="text.secondary">Try a different question or different words.</Typography></Paper>}
       {searchError && submitted && <Box><Tooltip title="Retry search"><IconButton aria-label="Retry search" onClick={() => void run(submitted, response ? response.page + 1 : 1)}><DocumentActionIcon name="retry" /></IconButton></Tooltip></Box>}
       <Box sx={{ display: 'grid', gridTemplateColumns: preview ? { xs: 'minmax(0, 1fr)', md: 'minmax(0, 2fr) minmax(0, 3fr)' } : 'minmax(0, 1fr)', gap: 2, alignItems: 'start' }}>
       {!!response?.results.length && <Box role="region" aria-label="Search results" tabIndex={0}

@@ -106,6 +106,9 @@ class SearchResponse(BaseModel):
     page_size: int
     took_ms: float
     candidate_limit: int
+    results_scope: Literal["ranked_candidates"] = "ranked_candidates"
+    candidate_limit_reached: bool = False
+    has_next_page: bool = False
 
 
 def fuse(rankings: list[list[dict]]) -> list[dict]:
@@ -493,6 +496,7 @@ def execute_search(
         },
     )
     rankings = []
+    candidate_limit_reached = False
     provenance: dict[str, dict] = {}
     try:
         if not client.indices.exists(index=index):
@@ -520,6 +524,7 @@ def execute_search(
                     },
                 )
                 kw_hits = keyword["hits"]["hits"]
+                candidate_limit_reached |= len(kw_hits) >= limit
                 for hit in kw_hits:
                     entry = provenance.setdefault(
                         hit["_id"],
@@ -559,6 +564,7 @@ def execute_search(
                 },
             )
             sem_hits = semantic["hits"]["hits"]
+            candidate_limit_reached |= len(sem_hits) >= limit
             for hit in sem_hits:
                 entry = provenance.setdefault(
                     hit["_id"],
@@ -667,6 +673,10 @@ def execute_search(
             page_size=payload.page_size,
             took_ms=round((perf_counter() - started) * 1000, 2),
             candidate_limit=limit,
+            candidate_limit_reached=candidate_limit_reached,
+            has_next_page=(
+                payload.page < 100 and start + len(page_results) < len(documents)
+            ),
         )
 
 

@@ -302,6 +302,45 @@ def test_search_filters_eligibility_by_ready_status_format_and_date_range(monkey
             str(ready_pdf), str(ready_txt), str(ready_later)
         }
 
+        # The total is the number of grouped documents among bounded chunk hits,
+        # not the total number of documents in the corpus. Pagination stays within it.
+        client_stub.hits = [
+            {
+                "_id": f"{document_id}:{number}",
+                "_score": 1.0,
+                "_source": {
+                    "document_id": str(document_id),
+                    "chunk_id": f"{document_id}:{number}",
+                    "text": "test content",
+                },
+            }
+            for number, document_id in enumerate(
+                [ready_pdf, ready_pdf, ready_txt, ready_later] * 2 +
+                [ready_pdf, ready_txt]
+            )
+        ]
+        for mode in ("keyword", "semantic", "hybrid"):
+            first = client.post(
+                "/api/v1/search",
+                json={"query": "test", "mode": mode, "page_size": 1,
+                      "record_history": False},
+            ).json()
+            assert first["total"] == 3
+            assert first["results_scope"] == "ranked_candidates"
+            assert first["candidate_limit_reached"] is True
+            assert first["has_next_page"] is True
+            last = client.post(
+                "/api/v1/search",
+                json={"query": "test", "mode": mode, "page": 3,
+                      "page_size": 1, "record_history": False},
+            ).json()
+            assert len(last["results"]) == 1
+            assert last["has_next_page"] is False
+            assert (
+                last["results"][0]["document_id"]
+                != first["results"][0]["document_id"]
+            )
+
         invalid = client.post(
             "/api/v1/search",
             json={"query": "test", "mode": "keyword", "formats": ["exe"]},
