@@ -180,6 +180,18 @@ def test_search_filters_eligibility_by_ready_status_format_and_date_range(monkey
         search_rerank_enabled=False,
     )
     with TestClient(app, base_url="http://127.0.0.1") as client:
+        client_stub.indices.exists = lambda index: False
+        missing = client.post(
+            "/api/v1/search", json={"query": "test", "mode": "keyword"}
+        )
+        assert missing.status_code == 503
+        assert missing.json()["detail"]["code"] == "index_missing"
+        empty = client.post(
+            "/api/v1/search",
+            json={"query": "test", "mode": "keyword", "from_date": "2030-01-01"},
+        )
+        assert empty.status_code == 200 and empty.json()["total"] == 0
+        client_stub.indices.exists = lambda index: True
         for mode in ("keyword", "semantic", "hybrid"):
             client_stub.bodies.clear()
             response = client.post(

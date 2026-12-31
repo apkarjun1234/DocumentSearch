@@ -199,6 +199,7 @@ export function DocumentLibrary() {
 
   const filtersActive = !!appliedFilters.search || appliedFilters.status.length > 0 || appliedFilters.formats.length > 0 || !!appliedFilters.fromDate || !!appliedFilters.toDate
   const dateRangeInvalid = !!filters.fromDate && !!filters.toDate && filters.fromDate > filters.toDate
+  const hasHiddenSelection = selectedIds.some(id => !documents?.some(document => document.id === id)) || !sameDocumentFilters({ ...filters, search: filters.search.trim() }, appliedFilters)
 
   async function openChat(documentIds: string[]) {
     if (!documentIds.length || openingChat) return
@@ -426,12 +427,16 @@ export function DocumentLibrary() {
           </Box>
         </Paper>
 
-        {selectedIds.length > 0 && <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap aria-label="Selected document actions">
+        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap aria-label="Selected document actions">
           <Typography variant="body2" sx={{ mr: 1 }}>{selectedIds.length} selected</Typography>
-          <Button variant="contained" startIcon={<DocumentActionIcon name="chat" />} disabled={busy || openingChat || downloading} onClick={() => void openChat(selectedIds)}>{openingChat ? 'Opening chat…' : 'Chat with AI'}</Button>
-          <Button variant="outlined" startIcon={<DocumentActionIcon name="download" />} disabled={busy || openingChat || downloading} onClick={() => void downloadSelected()}>{downloading ? 'Preparing download…' : 'Download'}</Button>
-          <Button variant="outlined" color="error" startIcon={<DocumentActionIcon name="delete" />} disabled={busy || openingChat || downloading} onClick={() => setBulkDeleteOpen(true)}>Delete selected</Button>
-        </Stack>}
+          {selectedIds.length > 0 && <>
+          {hasHiddenSelection && <Typography variant="body2" color="text.secondary">Some selected documents are hidden. Clear the selection or restore the document list to continue.</Typography>}
+          <Button size="small" disabled={busy || openingChat || downloading} onClick={() => setSelectedIds([])}>Clear selection</Button>
+          <Button variant="contained" startIcon={<DocumentActionIcon name="chat" />} disabled={hasHiddenSelection || busy || openingChat || downloading} onClick={() => void openChat(selectedIds)}>{openingChat ? 'Opening chat…' : 'Chat with AI'}</Button>
+          <Button variant="outlined" startIcon={<DocumentActionIcon name="download" />} disabled={hasHiddenSelection || busy || openingChat || downloading} onClick={() => void downloadSelected()}>{downloading ? 'Preparing download…' : 'Download'}</Button>
+          <Button variant="outlined" color="error" startIcon={<DocumentActionIcon name="delete" />} disabled={hasHiddenSelection || busy || openingChat || downloading} onClick={() => setBulkDeleteOpen(true)}>Delete selected</Button>
+          </>}
+        </Stack>
 
         {busy || (documents === null && !loadError) ? (
           <LinearProgress aria-label={busy ? 'Updating documents' : 'Loading documents'} />
@@ -484,12 +489,22 @@ export function DocumentLibrary() {
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>{createdDate(document.created_at)}</TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap', fontFamily: 'var(--docuvault-mono)' }}>{fileSize(document.size)}</TableCell>
                     <TableCell>
-                      <Chip label={
-                        document.status === 'processing' && document.processing_stage
-                          ? stageLabels[document.processing_stage]
-                          : statusLabels[document.status]
-                      } size="small" sx={{ maxWidth: '100%', '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis' } }}
-                        color={document.status === 'ready' ? 'success' : document.status === 'failed' ? 'error' : 'default'} />
+                      {document.status === 'processing' ? (() => {
+                        const total = document.total_chunks
+                        const completed = document.indexed_chunks
+                        const measured = typeof total === 'number' && total > 0 && typeof completed === 'number' && completed >= 0 && completed <= total
+                        const percent = measured ? Math.floor(completed / total * 100) : null
+                        return <Stack direction="row" spacing={1} alignItems="center">
+                          <Box sx={{ position: 'relative', display: 'inline-flex', flexShrink: 0 }}>
+                            <CircularProgress size={36} thickness={4} variant={measured ? 'determinate' : 'indeterminate'} value={percent ?? undefined} aria-label={measured ? `Indexing ${percent}%` : 'Document processing'} />
+                            {measured && <Box sx={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Typography sx={{ fontSize: 9, fontWeight: 700 }}>{percent}%</Typography></Box>}
+                          </Box>
+                          <Box sx={{ minWidth: 0 }}><Typography variant="body2">{measured ? 'Indexing chunks' : document.processing_stage ? stageLabels[document.processing_stage] : 'Processing'}</Typography>
+                            {measured && <Typography variant="caption" color="text.secondary">{completed} of {total} chunks</Typography>}
+                          </Box>
+                        </Stack>
+                      })() : <Chip label={statusLabels[document.status]} size="small" sx={{ maxWidth: '100%', '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis' } }}
+                        color={document.status === 'ready' ? 'success' : document.status === 'failed' ? 'error' : 'default'} />}
                       {document.error && <Typography variant="body2" color="error" title={document.error} sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{document.error}</Typography>}
                     </TableCell>
                     {/* <TableCell><Chip size="small" variant="outlined" label={document.format.toUpperCase()} /></TableCell> */}

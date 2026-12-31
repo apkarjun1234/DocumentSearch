@@ -6,24 +6,24 @@ import re
 from html.parser import HTMLParser
 from io import StringIO
 from pathlib import Path
-from defusedxml import ElementTree
 
+from defusedxml import ElementTree
 from openpyxl import load_workbook
 
 from app.documents.storage import InvalidDocument
 
 MAX_PREVIEW_CHARS = 300_000
-MAX_JSON_NODES = 4000
-MAX_XML_NODES = 4000
-MAX_XLSX_ROWS = 2000
-MAX_XLSX_COLS = 80
+MAX_JSON_NODES = 500_000
+MAX_XML_NODES = 500_000
+MAX_XLSX_CELLS = 1_000_000
+MAX_INDEX_CHARS = 50_000_000
 
 
 def _normalize_text(value: str) -> str:
     return value.replace("\r\n", "\n").replace("\r", "\n").strip()
 
 
-def _limit(text: str) -> str:
+def preview_text_content(text: str) -> str:
     if len(text) <= MAX_PREVIEW_CHARS:
         return text
     return text[:MAX_PREVIEW_CHARS] + "\n\n[Preview truncated]"
@@ -43,7 +43,7 @@ def extract_text_plain(path: Path, kind: str) -> str:
     text = _normalize_text(_read_text(path))
     if not text:
         raise InvalidDocument("No readable text was found.")
-    return _limit(text)
+    return text
 
 
 def _rows_to_text(rows: list[list[str]], source_name: str | None = None) -> str:
@@ -58,9 +58,11 @@ def _rows_to_text(rows: list[list[str]], source_name: str | None = None) -> str:
     if len(cleaned) == 1:
         lines.append(" | ".join(headers))
         return "\n".join(lines).strip()
+    lines.append("Headers: " + " | ".join(headers))
     for index, row in enumerate(cleaned[1:], start=1):
         pairs = []
-        for col, header in enumerate(headers):
+        for col in range(max(len(headers), len(row))):
+            header = headers[col] if col < len(headers) else ""
             value = row[col].strip() if col < len(row) else ""
             label = header.strip() or f"Column {col + 1}"
             if value:
@@ -83,7 +85,7 @@ def extract_csv_like(path: Path, delimiter: str) -> str:
     except csv.Error as exc:
         label = "TSV" if delimiter == "\t" else "CSV"
         raise InvalidDocument(f"The {label} document is malformed.") from exc
-    return _limit(_rows_to_text(rows))
+    return _rows_to_text(rows)
 
 
 def extract_xlsx(path: Path) -> str:
@@ -91,27 +93,45 @@ def extract_xlsx(path: Path) -> str:
         workbook = load_workbook(path, read_only=True, data_only=True)
     except Exception as exc:
         raise InvalidDocument("The XLSX document could not be read.") from exc
-    parts: list[str] = []
     try:
-        for sheet in workbook.worksheets:
+        formulas = load_workbook(path, read_only=True, data_only=False)
+    except Exception as exc:
+        workbook.close()
+        raise InvalidDocument("The XLSX document could not be read.") from exc
+    parts: list[str] = []
+    cells_seen = 0
+    try:
+        for sheet, formula_sheet in zip(
+            workbook.worksheets, formulas.worksheets, strict=True
+        ):
             rows: list[list[str]] = []
-            for row_index, row in enumerate(sheet.iter_rows(values_only=True), start=1):
-                if row_index > MAX_XLSX_ROWS:
-                    break
-                values = [
-                    "" if value is None else str(value).strip()
-                    for value in row[:MAX_XLSX_COLS]
-                ]
+            for row, formula_row in zip(
+                sheet.iter_rows(values_only=True),
+                formula_sheet.iter_rows(values_only=True),
+                strict=True,
+            ):
+                cells_seen += len(row)
+                if cells_seen > MAX_XLSX_CELLS:
+                    raise InvalidDocument(
+                        "Spreadsheet exceeds the safe indexing limit."
+                    )
+                values = []
+                for value, formula in zip(row, formula_row, strict=True):
+                    rendered = "" if value is None else str(value).strip()
+                    if isinstance(formula, str) and formula.startswith("="):
+                        rendered = f"{rendered} (formula: {formula})".strip()
+                    values.append(rendered)
                 if any(values):
                     rows.append(values)
             if rows:
                 parts.append(_rows_to_text(rows, source_name=f"Sheet: {sheet.title}"))
     finally:
         workbook.close()
+        formulas.close()
     text = "\n\n".join(parts).strip()
     if not text:
         raise InvalidDocument("The spreadsheet contains no readable values.")
-    return _limit(text)
+    return text
 
 
 class _HTMLTextExtractor(HTMLParser):
@@ -197,7 +217,7 @@ def extract_html(path: Path) -> str:
     text = parser.get_text()
     if not text:
         raise InvalidDocument("No readable text was found in the HTML document.")
-    return _limit(text)
+    return text
 
 
 def _json_lines(
@@ -209,9 +229,7 @@ def _json_lines(
     lines = [] if lines is None else lines
     count = [0] if count is None else count
     if count[0] >= MAX_JSON_NODES:
-        if not lines or lines[-1] != "...":
-            lines.append("...")
-        return lines
+        raise InvalidDocument("JSON exceeds the safe indexing limit.")
     count[0] += 1
     if isinstance(value, dict):
         if not value:
@@ -241,7 +259,7 @@ def extract_json(path: Path) -> str:
     text = "\n".join(_json_lines(value)).strip()
     if not text:
         raise InvalidDocument("The JSON document contains no readable values.")
-    return _limit(text)
+    return text
 
 
 def _local_name(tag: str) -> str:
@@ -263,9 +281,7 @@ def extract_xml(path: Path) -> str:
     def walk(node: ElementTree.Element, path_parts: list[str]) -> None:
         nonlocal count
         if count >= MAX_XML_NODES:
-            if not lines or lines[-1] != "...":
-                lines.append("...")
-            return
+            raise InvalidDocument("XML exceeds the safe indexing limit.")
         count += 1
         name = _local_name(node.tag).strip() or "node"
         current = [*path_parts, name]
@@ -292,7 +308,7 @@ def extract_xml(path: Path) -> str:
     text = "\n".join(line for line in lines if line).strip()
     if not text:
         raise InvalidDocument("The XML document contains no readable values.")
-    return _limit(text)
+    return text
 
 
 def extract_structured_text(path: Path, kind: str) -> str:
@@ -314,4 +330,6 @@ def extract_structured_text(path: Path, kind: str) -> str:
         raise InvalidDocument("Unsupported document format.")
     if not text.strip():
         raise InvalidDocument("No readable text was found.")
+    if len(text) > MAX_INDEX_CHARS:
+        raise InvalidDocument("Extracted text exceeds the safe indexing limit.")
     return text

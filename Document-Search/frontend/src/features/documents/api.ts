@@ -8,6 +8,8 @@ export type DocumentInfo = {
   size: number
   status: 'queued' | 'processing' | 'ready' | 'failed'
   processing_stage?: 'extracting' | 'chunking' | 'embedding' | 'indexing' | null
+  indexed_chunks?: number | null
+  total_chunks?: number | null
   error: string | null
   created_at: string
 }

@@ -64,3 +64,14 @@ def test_ocr_no_recognized_text_is_a_failure(monkeypatch, tmp_path):
     monkeypatch.setattr(processing, "docling_converter", lambda: Converter())
     with pytest.raises(InvalidDocument, match="No readable text"):
         processing.extract(tmp_path / "blank.png", "png")
+
+
+def test_partial_docling_conversion_is_not_marked_complete(monkeypatch, tmp_path):
+    class Converter:
+        def convert(self, path):
+            status = type("Status", (), {"name": "PARTIAL_SUCCESS"})()
+            return type("Result", (), {"status": status})()
+
+    monkeypatch.setattr(processing, "docling_converter", lambda: Converter())
+    with pytest.raises(InvalidDocument, match="completely extracted"):
+        processing.extract(tmp_path / "partial.pdf", "pdf")

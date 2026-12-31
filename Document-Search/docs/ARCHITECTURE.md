@@ -52,6 +52,8 @@ PostgreSQL owns document IDs, metadata, file references, hashes, job state, and 
 
 The document API exposes a nullable `processing_stage` alongside the existing status. The worker commits Extracting, Chunking, Embedding, and Indexing as it starts those operations. Chunking, embedding, and indexing can recur for each batch. Failed jobs retain their last stage, and Ready jobs clear it. Reindexing queues existing Ready rows and reuses the same pipeline and managed originals.
 
+While a document is processing, nullable `indexed_chunks` and `total_chunks` fields report successfully indexed chunks. The worker makes a first chunking pass to determine the total, then reports each successful bulk batch. Extraction and the counting pass have no percentage; the percentage shown in the library measures chunk indexing only, not overall processing. Progress is cleared on completion, failure, retry, reindex, and recovery. Counting requires an extra chunking pass and can increase processing time.
+
 Chunk size and overlap are configured in BGE tokens. Docling preserves headings and item references for PDF and DOCX, with page ranges where available. TXT locators are character offsets. Structured overlap stays within a section and page range, and the worker checks the model's full input limit before embedding.
 
 ## Search and history

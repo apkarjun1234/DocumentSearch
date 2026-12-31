@@ -6,7 +6,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import pytest
 from openpyxl import Workbook
 
-from app.documents.extraction import extract_structured_text
+from app.documents.extraction import extract_structured_text, preview_text_content
 from app.documents.storage import (
     DocumentTooLarge,
     InvalidDocument,
@@ -182,3 +182,71 @@ def test_extract_rejects_malformed_json_xml(tmp_path: Path) -> None:
     p2.write_text("<root>", encoding="utf-8")
     with pytest.raises(InvalidDocument):
         extract_structured_text(p2, "xml")
+
+
+@pytest.mark.parametrize("kind", ["txt", "md", "html", "json", "xml", "csv", "tsv"])
+def test_extraction_keeps_content_beyond_preview_limit(
+    tmp_path: Path, kind: str
+) -> None:
+    marker = "unique_end_marker"
+    padding = "a" * 310_000
+    content = {
+        "txt": padding + marker,
+        "md": padding + marker,
+        "html": f"<p>{padding}</p><p>{marker}</p>",
+        "json": json.dumps({"padding": padding, "last": marker}),
+        "xml": f"<root><padding>{padding}</padding><last>{marker}</last></root>",
+        "csv": "field\n" + ("a" * 1000 + "\n") * 310 + marker,
+        "tsv": "field\n" + ("a" * 1000 + "\n") * 310 + marker,
+    }[kind]
+    path = tmp_path / f"large.{kind}"
+    path.write_text(content, encoding="utf-8")
+    extracted = extract_structured_text(path, kind)
+    assert marker in extracted
+    assert "[Preview truncated]" in preview_text_content(extracted)
+
+
+def test_structured_extraction_rejects_excess_nodes(tmp_path, monkeypatch):
+    from app.documents import extraction
+
+    monkeypatch.setattr(extraction, "MAX_JSON_NODES", 2)
+    path = tmp_path / "large.json"
+    path.write_text('[1, 2, 3]', encoding="utf-8")
+    with pytest.raises(InvalidDocument, match="safe indexing limit"):
+        extract_structured_text(path, "json")
+
+
+def test_xlsx_indexes_rows_and_columns_after_old_limits(tmp_path: Path) -> None:
+    path = tmp_path / "large.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(["name"])
+    for i in range(2001):
+        sheet.append([f"item {i}"])
+    sheet.cell(row=2002, column=81, value="last-column-marker")
+    workbook.save(path)
+    text = extract_structured_text(path, "xlsx")
+    assert "item 2000" in text
+    assert "Column 81: last-column-marker" in text
+
+
+def test_xlsx_keeps_formulas_without_cached_values(tmp_path: Path) -> None:
+    path = tmp_path / "formula.xlsx"
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(["total"])
+    sheet.append(["=SUM(1,2)"])
+    workbook.save(path)
+    assert "formula: =SUM(1,2)" in extract_structured_text(path, "xlsx")
+
+
+@pytest.mark.parametrize("content", [
+    b'<!DOCTYPE root [<!ENTITY e "secret">]><root>&e;</root>',
+    b'<!DOCTYPE root SYSTEM "file:///not-readable"><root/>',
+    b'<root><unclosed></root>',
+])
+def test_xml_upload_rejects_dtd_entities_and_malformed_input(
+    tmp_path: Path, content: bytes
+) -> None:
+    with pytest.raises(InvalidDocument):
+        stage(BytesIO(content), tmp_path / "unsafe.part", "xml", 4096)

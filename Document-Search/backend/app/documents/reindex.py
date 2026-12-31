@@ -15,7 +15,8 @@ def queue_reindex(engine: Engine, document_ids: list[UUID] | None = None) -> int
         query = query.where(Document.id.in_(document_ids))
     with Session(engine) as session, session.begin():
         result = session.execute(
-            query.values(status="queued", processing_stage=None, error=None)
+            query.values(status="queued", processing_stage=None, error=None,
+                         indexed_chunks=None, total_chunks=None)
         )
         return result.rowcount
 

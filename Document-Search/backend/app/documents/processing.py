@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 from app.audit.service import record_event
 from app.config import Settings
 from app.documents.chunks import chunks_for
-from app.documents.extraction import extract_structured_text
+from app.documents.extraction import extract_structured_text, preview_text_content
 from app.documents.formats import get_format
 from app.documents.index import DocumentIndex, IndexingError
 from app.documents.model import Document, ProcessingStage
@@ -74,8 +74,16 @@ def extract(path: Path, kind: str) -> tuple[str, DoclingDocument | None]:
     structured = None
     if fmt.parser == "docling":
         try:
-            structured = docling_converter().convert(path).document
+            result = docling_converter().convert(path)
+            status = getattr(result, "status", None)
+            if status is not None and getattr(status, "name", "") != "SUCCESS":
+                raise InvalidDocument(
+                    "The document could not be completely extracted."
+                )
+            structured = result.document
             text = structured.export_to_text()
+        except InvalidDocument:
+            raise
         except Exception as exc:
             logger.warning("Docling extraction failed for %s", kind, exc_info=True)
             raise InvalidDocument(
@@ -94,7 +102,8 @@ def recover(engine: Engine) -> None:
         session.execute(
             update(Document)
             .where(Document.status == "processing")
-            .values(status="queued", processing_stage=None)
+            .values(status="queued", processing_stage=None,
+                    indexed_chunks=None, total_chunks=None)
         )
 
 
@@ -140,6 +149,8 @@ def process_one(
             if not deleting and not cleanup_only:
                 document.status = "processing"
                 document.processing_stage = "extracting"
+                document.indexed_chunks = None
+                document.total_chunks = None
         if cleanup_only:
             try:
                 index.remove(str(document.id))
@@ -185,6 +196,15 @@ def process_one(
             if updated is None:
                 raise DocumentDeleted
 
+        def report_progress(completed: int, total: int | None = None) -> None:
+            values = {"indexed_chunks": completed}
+            if total is not None:
+                values["total_chunks"] = total
+            with session.begin():
+                updated = session.scalar(active.values(**values).returning(Document.id))
+            if updated is None:
+                raise DocumentDeleted
+
         status, error = "ready", None
         try:
             if not is_regular_file(source):
@@ -193,7 +213,7 @@ def process_one(
             if document.format != "pdf":
                 temporary.unlink(missing_ok=True)
                 with temporary.open("x", encoding="utf-8") as stream:
-                    stream.write(text)
+                    stream.write(preview_text_content(text))
                 temporary.replace(preview)
         except InvalidDocument as exc:
             status, error = "failed", str(exc)
@@ -207,6 +227,27 @@ def process_one(
             )
         if status != "failed":
             try:
+                report_stage("chunking")
+                total = 0
+                for _chunk in chunks_for(
+                    text, structured, size=settings.document_chunk_size,
+                    overlap=settings.document_chunk_overlap,
+                ):
+                    total += 1
+                    if total % 256 == 0:
+                        report_stage("chunking")
+                if total == 0:
+                    raise IndexingError("No searchable chunks were produced.")
+                report_progress(0, total)
+                completed_chunks = 0
+
+                def report_completed(completed: int) -> None:
+                    nonlocal completed_chunks
+                    if completed > total:
+                        raise IndexingError("Chunk count changed during indexing.")
+                    completed_chunks = completed
+                    report_progress(completed)
+
                 index.replace(
                     document,
                     chunks_for(
@@ -216,7 +257,10 @@ def process_one(
                         overlap=settings.document_chunk_overlap,
                     ),
                     report_stage,
+                    report_completed,
                 )
+                if completed_chunks != total:
+                    raise IndexingError("Chunk count changed during indexing.")
             except DocumentDeleted:
                 return True
             except SQLAlchemyError:
@@ -243,7 +287,8 @@ def process_one(
                 active = active.values(processing_stage=None)
             updated = session.execute(
                 active.values(
-                    status=status, error=error, index_cleanup_pending=cleanup_pending
+                    status=status, error=error, index_cleanup_pending=cleanup_pending,
+                    indexed_chunks=None, total_chunks=None,
                 )
             )
         if updated.rowcount:

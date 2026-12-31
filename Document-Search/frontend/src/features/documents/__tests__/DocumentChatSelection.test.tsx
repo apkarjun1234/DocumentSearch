@@ -66,3 +66,37 @@ it('asks for confirmation before deleting selected documents', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Delete documents' }))
   await waitFor(() => expect(mocks.request).toHaveBeenCalledWith('/api/v1/documents/document-1', { method: 'DELETE' }))
 })
+
+it('blocks hidden selections after filtering and allows clearing them', async () => {
+  mocks.request.mockImplementation(async (url: string) => {
+    if (url.includes('/documents/paged')) {
+      const filtered = url.includes('search=missing')
+      return { items: filtered ? [] : [
+        { id: 'document-1', name: 'one.txt', format: 'txt', status: 'ready', size: 1, created_at: '2026-01-01T00:00:00Z', error: null },
+      ], total: filtered ? 0 : 1, offset: 0, has_more: false }
+    }
+    throw new Error(`Unexpected request ${url}`)
+  })
+  render(<SnackbarProvider><DocumentLibrary /></SnackbarProvider>)
+  fireEvent.click(await screen.findByRole('checkbox', { name: 'Select one.txt' }))
+  fireEvent.change(screen.getByLabelText('Search documents'), { target: { value: 'missing' } })
+  expect(await screen.findByText(/Some selected documents are hidden/)).toBeTruthy()
+  expect((screen.getByRole('button', { name: 'Chat with AI' }) as HTMLButtonElement).disabled).toBe(true)
+  expect((screen.getByRole('button', { name: 'Delete selected' }) as HTMLButtonElement).disabled).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }))
+  expect(screen.getByText('0 selected')).toBeTruthy()
+})
+
+it('shows measured chunk progress and an indeterminate extraction indicator', async () => {
+  mocks.request.mockImplementation(async (url: string) => {
+    if (url.includes('/documents/paged')) return { items: [
+      { id: 'a', name: 'indexing.txt', format: 'txt', status: 'processing', processing_stage: 'embedding', indexed_chunks: 45, total_chunks: 100, size: 1, created_at: '2026-01-01T00:00:00Z', error: null },
+      { id: 'b', name: 'extracting.txt', format: 'txt', status: 'processing', processing_stage: 'extracting', indexed_chunks: null, total_chunks: null, size: 1, created_at: '2026-01-01T00:00:00Z', error: null },
+    ], total: 2, offset: 0, has_more: false }
+    throw new Error(`Unexpected request ${url}`)
+  })
+  render(<SnackbarProvider><DocumentLibrary /></SnackbarProvider>)
+  expect(await screen.findByLabelText('Indexing 45%')).toBeTruthy()
+  expect(screen.getByText('45 of 100 chunks')).toBeTruthy()
+  expect(screen.getByLabelText('Document processing')).toBeTruthy()
+})

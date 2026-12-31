@@ -134,6 +134,8 @@ class DocumentView(BaseModel):
     size: int
     status: str
     processing_stage: ProcessingStage | None = None
+    indexed_chunks: int | None = None
+    total_chunks: int | None = None
     error: str | None
     created_at: datetime
 
@@ -666,6 +668,8 @@ def delete(document_id: UUID, session: DbSession) -> None:
             document_name = document.name
             document.status = "deleting"
             document.processing_stage = None
+            document.indexed_chunks = None
+            document.total_chunks = None
             document.error = None
     if newly_deleted:
         record_event(
@@ -692,5 +696,7 @@ def retry(document_id: UUID, session: DbSession) -> Document:
             )
         document.status = "queued"
         document.processing_stage = None
+        document.indexed_chunks = None
+        document.total_chunks = None
         document.error = None
     return document

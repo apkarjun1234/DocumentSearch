@@ -496,13 +496,10 @@ def execute_search(
     provenance: dict[str, dict] = {}
     try:
         if not client.indices.exists(index=index):
-            return SearchResponse(
-                results=[],
-                total=0,
-                page=payload.page,
-                page_size=payload.page_size,
-                took_ms=(perf_counter() - started) * 1000,
-                candidate_limit=limit,
+            raise error(
+                503, "index_missing",
+                "The document search index is missing. "
+                "Rebuild the index and reindex your documents.",
             )
         if payload.mode in ("keyword", "hybrid"):
             kw_clause = keyword_query(
@@ -571,8 +568,12 @@ def execute_search(
                 if "semantic" not in entry["modes"]:
                     entry["modes"].append("semantic")
             rankings.append(sem_hits)
-    except NotFoundError:
-        rankings = []
+    except NotFoundError as exc:
+        raise error(
+            503, "index_missing",
+            "The document search index is missing. "
+            "Rebuild the index and reindex your documents.",
+        ) from exc
     except OpenSearchException as exc:
         raise error(
             503, "search_unavailable", "Search is temporarily unavailable."

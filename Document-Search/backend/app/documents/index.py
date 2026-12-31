@@ -108,6 +108,7 @@ class DocumentIndex:
         document: Document,
         chunks: Iterable[Chunk],
         on_stage: Callable[[ProcessingStage], None] | None = None,
+        on_progress: Callable[[int], None] | None = None,
     ) -> None:
         document_id = str(document.id)
         ordinal = 0
@@ -176,6 +177,8 @@ class DocumentIndex:
                 or any(not 200 <= item.get("status", 0) < 300 for item in results)
             ):
                 raise IndexingError("OpenSearch rejected one or more chunks.")
+            if on_progress is not None:
+                on_progress(ordinal)
         if not ordinal:
             raise IndexingError("No searchable chunks were produced.")
         if on_stage is not None:

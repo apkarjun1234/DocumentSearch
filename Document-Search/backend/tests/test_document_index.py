@@ -120,3 +120,29 @@ def test_rejects_incompatible_index_before_deleting_chunks() -> None:
     with pytest.raises(IndexingError, match="incompatible"):
         DocumentIndex(client, "other-index").remove(str(uuid4()))
     client.delete_by_query.assert_not_called()
+
+
+def test_index_progress_counts_only_successful_bulk_batches(monkeypatch) -> None:
+    client = Mock()
+    client.indices.exists.return_value = True
+    client.indices.get_mapping.return_value = {"test-chunks": INDEX_BODY}
+    client.indices.refresh.return_value = {"_shards": {"failed": 0}}
+    client.delete_by_query.return_value = {"failures": [], "version_conflicts": 0}
+    client.bulk.side_effect = [
+        {"errors": False, "items": [{"index": {"status": 201}}] * 16},
+        {"errors": True, "items": [{"index": {"status": 429}}]},
+    ]
+    model = SimpleNamespace(
+        tokenizer=lambda texts, **kwargs: {"input_ids": [[1] for _ in texts]},
+        encode=lambda texts, **kwargs: SimpleNamespace(
+            tolist=lambda: [[0.0] * 768 for _ in texts]
+        ),
+    )
+    monkeypatch.setattr("app.documents.index.embedding_model", lambda: model)
+    progress = []
+    with pytest.raises(IndexingError):
+        DocumentIndex(client, "test-chunks").replace(
+            Document(id=uuid4(), name="example.txt", format="txt"),
+            [Chunk(str(i)) for i in range(17)], on_progress=progress.append,
+        )
+    assert progress == [16]

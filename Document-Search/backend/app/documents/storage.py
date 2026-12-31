@@ -101,12 +101,13 @@ def _validate_text(target: Path, kind: str) -> str:
         except json.JSONDecodeError as exc:
             raise InvalidDocument("The JSON document is malformed.") from exc
     if kind == "xml":
-        from xml.etree import ElementTree
+        from defusedxml import ElementTree
+        from defusedxml.common import DefusedXmlException
 
         try:
-            ElementTree.fromstring(text)
-        except ElementTree.ParseError as exc:
-            raise InvalidDocument("The XML document is malformed.") from exc
+            ElementTree.fromstring(text, forbid_dtd=True, forbid_entities=True)
+        except (ElementTree.ParseError, DefusedXmlException) as exc:
+            raise InvalidDocument("The XML document is malformed or unsafe.") from exc
     # HTML fragments are accepted at upload; extraction validates visible text.
     if kind in {"csv", "tsv"}:
         delimiter = "\t" if kind == "tsv" else ","
@@ -167,10 +168,13 @@ def preview_text(root: Path, document_id: UUID) -> Path:
 
 
 def remove_abandoned_files(root: Path, active: set[str]) -> None:
-      for path in root.iterdir():
-          match = MANAGED_FILE.fullmatch(path.name)
-          if match and not is_link(path) and path.is_file() and not (path.suffix != ".part" and match[1] in active):
-              path.unlink(missing_ok=True)
+    for path in root.iterdir():
+        match = MANAGED_FILE.fullmatch(path.name)
+        if (
+            match and not is_link(path) and path.is_file()
+            and not (path.suffix != ".part" and match[1] in active)
+        ):
+            path.unlink(missing_ok=True)
 
 
 def is_link(path: Path) -> bool:
