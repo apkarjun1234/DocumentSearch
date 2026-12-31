@@ -139,6 +139,20 @@ def stage(source: BinaryIO, target: Path, kind: str, limit: int) -> tuple[str, i
                 raise InvalidDocument("The file does not have a PDF header.")
     if kind in ZIP_KINDS:
         _validate_zip(target, kind, limit)
+    if kind in {"png", "jpg"}:
+        from PIL import Image, UnidentifiedImageError
+
+        try:
+            with Image.open(target) as image:
+                if image.format != {"png": "PNG", "jpg": "JPEG"}[kind]:
+                    raise InvalidDocument(
+                        "The image format does not match its extension."
+                    )
+                if image.width * image.height > 40_000_000:
+                    raise DocumentTooLarge("The image exceeds the 40 megapixel limit.")
+                image.verify()
+        except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+            raise InvalidDocument("The image is corrupt or unreadable.") from exc
     if kind in TEXT_ENCODINGS:
         _validate_text(target, kind)
     return digest.hexdigest(), size

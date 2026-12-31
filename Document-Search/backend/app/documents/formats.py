@@ -13,6 +13,8 @@ class DocumentFormat:
 
 FORMATS: tuple[DocumentFormat, ...] = (
     DocumentFormat("pdf", ("pdf",), "application/pdf", "docling"),
+    DocumentFormat("png", ("png",), "image/png", "docling"),
+    DocumentFormat("jpg", ("jpg", "jpeg"), "image/jpeg", "docling"),
     DocumentFormat(
         "docx",
         ("docx",),

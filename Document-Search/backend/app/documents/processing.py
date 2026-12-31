@@ -42,21 +42,27 @@ class DocumentDeleted(Exception):
 @cache
 def docling_converter() -> DocumentConverter:
     from docling.datamodel.base_models import InputFormat
-    from docling.datamodel.pipeline_options import PdfPipelineOptions
-    from docling.document_converter import DocumentConverter, PdfFormatOption
+    from docling.datamodel.pipeline_options import PdfPipelineOptions, RapidOcrOptions
+    from docling.document_converter import (
+        DocumentConverter,
+        ImageFormatOption,
+        PdfFormatOption,
+    )
+
+    options = PdfPipelineOptions(do_ocr=True, ocr_options=RapidOcrOptions(lang=["en"]))
 
     return DocumentConverter(
         allowed_formats=[
             InputFormat.PDF,
+            InputFormat.IMAGE,
             InputFormat.DOCX,
             InputFormat.XLSX,
             InputFormat.PPTX,
             InputFormat.HTML,
         ],
         format_options={
-            InputFormat.PDF: PdfFormatOption(
-                pipeline_options=PdfPipelineOptions(do_ocr=False)
-            )
+            InputFormat.PDF: PdfFormatOption(pipeline_options=options),
+            InputFormat.IMAGE: ImageFormatOption(pipeline_options=options),
         },
     )
 
@@ -71,6 +77,7 @@ def extract(path: Path, kind: str) -> tuple[str, DoclingDocument | None]:
             structured = docling_converter().convert(path).document
             text = structured.export_to_text()
         except Exception as exc:
+            logger.warning("Docling extraction failed for %s", kind, exc_info=True)
             raise InvalidDocument(
                 f"The {kind.upper()} document could not be extracted."
             ) from exc

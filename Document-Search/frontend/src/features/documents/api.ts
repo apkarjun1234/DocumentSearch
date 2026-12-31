@@ -13,14 +13,14 @@ export type DocumentInfo = {
 }
 
 export const SUPPORTED_EXTENSIONS = [
-  'pdf', 'docx', 'txt', 'xlsx', 'csv', 'md', 'markdown', 'json', 'html', 'htm', 'pptx', 'xml', 'tsv',
+  'pdf', 'png', 'jpg', 'jpeg', 'docx', 'txt', 'xlsx', 'csv', 'md', 'markdown', 'json', 'html', 'htm', 'pptx', 'xml', 'tsv',
 ] as const
 
 export const ACCEPTED_FILE_TYPES = SUPPORTED_EXTENSIONS.map((ext) => `.${ext}`).join(',')
-export const SUPPORTED_FORMAT_LABEL = 'PDF, DOCX, TXT, XLSX, CSV, MD, JSON, HTML, PPTX, XML, TSV'
+export const SUPPORTED_FORMAT_LABEL = 'PDF, PNG, JPG, JPEG, DOCX, TXT, XLSX, CSV, MD, JSON, HTML, PPTX, XML, TSV'
 
 export const DOCUMENT_STATUS_OPTIONS = ['queued', 'processing', 'ready', 'failed'] as const
-export const DOCUMENT_FORMAT_OPTIONS = ['pdf', 'docx', 'txt', 'xlsx', 'csv', 'md', 'json', 'html', 'pptx', 'xml', 'tsv'] as const
+export const DOCUMENT_FORMAT_OPTIONS = ['pdf', 'png', 'jpg', 'docx', 'txt', 'xlsx', 'csv', 'md', 'json', 'html', 'pptx', 'xml', 'tsv'] as const
 
 export type DocumentListFilters = { search: string; status: string[]; formats: string[]; fromDate: string; toDate: string }
 export const EMPTY_DOCUMENT_FILTERS: DocumentListFilters = { search: '', status: [], formats: [], fromDate: '', toDate: '' }

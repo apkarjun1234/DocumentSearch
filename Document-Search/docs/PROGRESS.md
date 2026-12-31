@@ -561,3 +561,8 @@ For each phase, add the date, environment and versions, checks run, results, and
 - Verification: focused document selection UI tests (3 passed), frontend ESLint and production build passed; bundle and document pagination backend tests (4 passed) and Ruff checks passed using a separate local Python environment because the existing Windows Store Python could not be started in the sandbox. The production build reports the existing large bundle warning.
 
 - Simplified the selection toolbar: the header checkbox selects loaded Ready documents and clears the selection, while the chat, download, and delete buttons share consistent styling.
+
+# OCR integration (verification in progress)
+
+- Added PNG and JPG/JPEG upload and directory-import formats, image validation and a 40-megapixel limit. PDF and image extraction use Docling's local RapidOCR pipeline with English recognition and ONNX Runtime; structured chunks continue through the existing index and retrieval pipeline. The lockfile resolves Docling 2.157.0, RapidOCR 3.10.1 and ONNX Runtime 1.32.0. OCR model artifacts may require a first-run download. Images currently preview as extracted text; download retains the original.
+- Verification: backend suite passed 130 tests. Frontend lint, build and 31 tests passed. Local Docling/RapidOCR conversions extracted text from the supplied PNG, JPEG, scanned PDF and text PDF, and from both pages of a mixed PDF assembled from the latter two. The existing full Ruff check reports pre-existing issues in extraction.py and storage.py; checks on the other changed Python files pass. End-to-end upload, search and chat integration verification remains outstanding.

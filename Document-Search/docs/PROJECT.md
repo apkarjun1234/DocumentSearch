@@ -4,7 +4,7 @@ The application serves one person working with a local collection of English-lan
 
 ## User workflows
 
-- Upload supported documents from the document library: PDF, DOCX, TXT, XLSX, CSV, MD/Markdown, JSON, HTML/HTM, PPTX, XML, and TSV. List documents, see processing status and actionable failure messages, retry failures, preview content, download the original, and delete managed copies.
+- Upload supported documents from the document library: PDF, PNG, JPG/JPEG, DOCX, TXT, XLSX, CSV, MD/Markdown, JSON, HTML/HTM, PPTX, XML, and TSV. List documents, see processing status and actionable failure messages, retry failures, preview content, download the original, and delete managed copies.
 - Choose a local folder in the browser. Import supported files from it and its subfolders, skip identical files, and report accepted, skipped, and failed files. Imported originals remain intact.
 - Search indexed content using BM25 and semantic similarity combined with reciprocal rank fusion. Results show a title, relevant excerpt, source location, and link to the document.
 - View, rerun, and remove earlier searches or clear the search history.
@@ -13,11 +13,11 @@ The application serves one person working with a local collection of English-lan
 ## MVP acceptance
 
 - A representative supported document (including PDF, DOCX, TXT, and the newly added structured formats) reaches Ready, can be previewed and downloaded, and appears for relevant keyword or paraphrase queries.
-- Scanned PDFs without text, empty files, and corrupt inputs surface a failure. Pending jobs survive a restart, and retries avoid duplicate index entries.
+- Scanned PDFs and images with recognizable text can be processed locally; empty, unreadable, and corrupt inputs surface a failure. Pending jobs survive a restart, and retries avoid duplicate index entries.
 - Search results open the correct source locations. Deleting a document removes it from subsequent search results.
 - Search history survives a browser refresh. Rerunning a query uses the current index.
 
-Authentication, RBAC, OCR, external cloud connectors, production deployment, and saved chat templates are outside the current MVP. Document processing and embeddings run locally. See the [architecture](ARCHITECTURE.md) and [verification plan](PLAN.md).
+Authentication, RBAC, external cloud connectors, production deployment, and saved chat templates are outside the current MVP. Document processing, OCR, and embeddings run locally. See the [architecture](ARCHITECTURE.md) and [verification plan](PLAN.md).
 
 ## AI chat scope
 

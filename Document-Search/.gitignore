@@ -7,5 +7,7 @@ __pycache__/
 node_modules/
 dist/
 data/
+.model-cache/
+.uv-cache/
 *.log
 codex-session-*.md
