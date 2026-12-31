@@ -72,6 +72,8 @@ class ChatMessage(Base):
     model: Mapped[str | None] = mapped_column(String(120))
     execution_time_ms: Mapped[int | None] = mapped_column(Integer)
     error_message: Mapped[str | None] = mapped_column(String(500))
+    total_contribution: Mapped[float | None] = mapped_column(Float, nullable=True)
+    attribution_status: Mapped[str | None] = mapped_column(String(24), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()
     )

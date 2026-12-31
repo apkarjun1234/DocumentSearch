@@ -1,6 +1,6 @@
 import { isValidElement, useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import {
-  Alert, Box, Button, Chip, CircularProgress, LinearProgress, Collapse, Dialog, DialogActions, DialogContent, DialogTitle,
+  Alert, Box, Button, CircularProgress, Collapse, Dialog, DialogActions, DialogContent, DialogTitle,
   Divider, Drawer, IconButton, InputAdornment, InputBase, List, ListItemButton, Menu, MenuItem, Paper,
   Stack, TextField, Tooltip, Typography, SvgIcon,
 } from '@mui/material'
@@ -16,8 +16,10 @@ import { CodeBlock } from './CodeBlock'
 import './chatMarkdown.css'
 
 type Conversation = { id: string; title: string; model: string; created_at: string; updated_at: string; last_message_at: string }
-type Source = { source_identifier: string; document_id: string | null; document_name: string; document_format: string | null; page_number: number | null; section_name: string | null; chunk_id: string; source_excerpt: string; relevance_score: number; contribution_percentage: number | null }
-type Message = { id: string; role: 'user' | 'assistant'; content: string; status: 'pending' | 'generating' | 'completed' | 'cancelled' | 'failed'; created_at?: string; execution_time_ms?: number | null; retrieval_mode?: 'hybrid' | 'keyword'; error_message?: string | null; sources: Source[] }
+type Source = { source_identifier: string; document_id: string | null; document_name: string; document_format: string | null; page_number: number | null; section_name: string | null; chunk_id: string; source_excerpt: string; relevance_score: number; contribution_percentage?: number | null }
+type DocumentSourceSnippet = { source_identifier: string; chunk_id: string; page_number: number | null; section_name: string | null; source_excerpt: string; relevance_score: number; contribution_percentage?: number | null }
+type DocumentSource = { document_id: string | null; document_name: string; document_format: string | null; contribution_percentage?: number | null; chunk_ids: string[]; page_numbers: number[]; max_relevance_score: number; snippets: DocumentSourceSnippet[] }
+type Message = { id: string; role: 'user' | 'assistant'; content: string; status: 'pending' | 'generating' | 'completed' | 'cancelled' | 'failed'; created_at?: string; execution_time_ms?: number | null; retrieval_mode?: 'hybrid' | 'keyword'; error_message?: string | null; sources: Source[]; document_sources?: DocumentSource[]; total_contribution?: number | null; attribution_status?: string | null }
 type ChatStatus = { enabled: boolean; available: boolean; model_available: boolean; model: string; embedding_status?: 'loading' | 'ready' | 'failed'; error?: string | null }
 type Confirmation = { kind: 'delete' | 'clear'; conversation?: Conversation }
 type EventPacket = { event: string; data: Record<string, unknown> }
@@ -75,6 +77,48 @@ function formatDuration(ms?: number | null): string {
   const minutes = Math.floor(seconds / 60)
   const remainder = Math.round(seconds % 60)
   return `${minutes}m ${remainder}s`
+}
+
+function formatPercentage(value: number): string {
+  const rounded = Math.round(value * 10) / 10
+  return Number.isInteger(rounded) ? `${rounded}%` : `${rounded.toFixed(1)}%`
+}
+
+function groupSourcesFallback(sources: Source[]): DocumentSource[] {
+  const grouped = new Map<string, DocumentSource>()
+  for (const source of sources) {
+    const key = source.document_id ?? `name:${source.document_name}`
+    let entry = grouped.get(key)
+    if (!entry) {
+      entry = {
+        document_id: source.document_id,
+        document_name: source.document_name,
+        document_format: source.document_format,
+        contribution_percentage: null,
+        chunk_ids: [],
+        page_numbers: [],
+        max_relevance_score: source.relevance_score,
+        snippets: [],
+      }
+      grouped.set(key, entry)
+    }
+    if (source.chunk_id && !entry.chunk_ids.includes(source.chunk_id)) entry.chunk_ids.push(source.chunk_id)
+    if (source.page_number !== null && !entry.page_numbers.includes(source.page_number)) entry.page_numbers.push(source.page_number)
+    if (source.relevance_score > entry.max_relevance_score) entry.max_relevance_score = source.relevance_score
+    entry.snippets.push({
+      source_identifier: source.source_identifier,
+      chunk_id: source.chunk_id,
+      page_number: source.page_number,
+      section_name: source.section_name,
+      source_excerpt: source.source_excerpt,
+      relevance_score: source.relevance_score,
+      contribution_percentage: source.contribution_percentage ?? null,
+    })
+  }
+  return [...grouped.values()].map((entry) => ({
+    ...entry,
+    page_numbers: [...entry.page_numbers].sort((a, b) => a - b),
+  }))
 }
 
 function sourceDomId(messageId: string, identifier: string): string {
@@ -304,7 +348,7 @@ export function ChatPage() {
           const mode = payload.retrieval_mode === 'keyword' ? 'keyword' : 'hybrid'
           const count = Number(payload.count ?? (payload.sources as Source[] | undefined)?.length ?? 0)
           setStreamStage(`Found ${count} passage${count === 1 ? '' : 's'} · Preparing answer…`)
-          setMessages((current) => current.map((message) => message.id === (streamMessageId.current ?? temporaryId) ? { ...message, sources: payload.sources as Source[], retrieval_mode: mode } : message))
+          setMessages((current) => current.map((message) => message.id === (streamMessageId.current ?? temporaryId) ? { ...message, retrieval_mode: mode } : message))
         } else if (packet.event === 'generation_started') setStreamStage('Generating answer…')
         else if (packet.event === 'progress') {
           const stage = String(payload.stage ?? 'preparing')
@@ -320,11 +364,30 @@ export function ChatPage() {
         } else if (packet.event === 'completed') {
           const messageId = String(payload.message_id ?? streamMessageId.current ?? temporaryId)
           const duration = typeof payload.execution_time_ms === 'number' ? payload.execution_time_ms : undefined
-          setMessages((current) => current.map((message) => message.id === (streamMessageId.current ?? temporaryId) ? { ...message, id: messageId, content: String(payload.content ?? message.content), status: 'completed', execution_time_ms: duration ?? message.execution_time_ms } : message))
+          setMessages((current) => current.map((message) => message.id === (streamMessageId.current ?? temporaryId) ? {
+            ...message,
+            id: messageId,
+            content: String(payload.content ?? message.content),
+            status: 'completed',
+            execution_time_ms: duration ?? message.execution_time_ms,
+            sources: Array.isArray(payload.sources) ? payload.sources as Source[] : message.sources,
+            document_sources: Array.isArray(payload.document_sources) ? payload.document_sources as DocumentSource[] : message.document_sources,
+            total_contribution: typeof payload.total_contribution === 'number' ? payload.total_contribution : null,
+            attribution_status: typeof payload.attribution_status === 'string' ? payload.attribution_status : null,
+          } : message))
           setStreamStage('')
         } else if (packet.event === 'cancelled') {
           const duration = typeof payload.execution_time_ms === 'number' ? payload.execution_time_ms : undefined
-          setMessages((current) => current.map((message) => message.id === (streamMessageId.current ?? temporaryId) ? { ...message, status: 'cancelled', content: String(payload.content ?? message.content), execution_time_ms: duration ?? message.execution_time_ms } : message))
+          setMessages((current) => current.map((message) => message.id === (streamMessageId.current ?? temporaryId) ? {
+            ...message,
+            status: 'cancelled',
+            content: String(payload.content ?? message.content),
+            execution_time_ms: duration ?? message.execution_time_ms,
+            sources: Array.isArray(payload.sources) ? payload.sources as Source[] : message.sources,
+            document_sources: Array.isArray(payload.document_sources) ? payload.document_sources as DocumentSource[] : message.document_sources,
+            total_contribution: typeof payload.total_contribution === 'number' ? payload.total_contribution : null,
+            attribution_status: typeof payload.attribution_status === 'string' ? payload.attribution_status : null,
+          } : message))
           setStreamStage('')
         } else if (packet.event === 'failed') {
           const message = String(payload.message ?? 'The response could not be generated.')
@@ -1305,12 +1368,20 @@ function MessageBlock({
   const waitingForText = assistant && message.status === 'generating' && !message.content
   const isStreamingText = assistant && message.status === 'generating' && Boolean(message.content)
   const [sourcesExpanded, setSourcesExpanded] = useState(false)
+  const [expandedDocs, setExpandedDocs] = useState<Record<string, boolean>>({})
   const [highlightedSource, setHighlightedSource] = useState<string | null>(null)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [copied, setCopied] = useState(false)
   const highlightTimer = useRef<number | null>(null)
   const copyTimer = useRef<number | null>(null)
   const sourceById = useMemo(() => new Map(message.sources.map((source) => [source.source_identifier, source])), [message.sources])
+  const documentSources = useMemo(
+    () => (message.document_sources?.length ? message.document_sources : groupSourcesFallback(message.sources)),
+    [message.document_sources, message.sources],
+  )
+  const hasAttribution =
+    (message.attribution_status === 'available' || message.attribution_status === 'partial') &&
+    documentSources.some((doc) => typeof doc.contribution_percentage === 'number')
 
   useEffect(() => {
     if (!waitingForText) { setElapsedSeconds(0); return }
@@ -1328,19 +1399,29 @@ function MessageBlock({
     assistant &&
     message.status !== 'generating' &&
     message.status !== 'pending' &&
-    message.sources.length > 0
+    documentSources.length > 0
+  const showNoAttributionNote =
+    assistant &&
+    message.status === 'completed' &&
+    documentSources.length === 0 &&
+    message.attribution_status === 'unavailable'
   const durationLabel = assistant && message.status !== 'generating' ? formatDuration(message.execution_time_ms) : ''
 
   const revealSource = useCallback((identifier: string) => {
     if (!showSources) return
     setSourcesExpanded(true)
+    const owningDoc = documentSources.find((doc) => doc.snippets.some((snippet) => snippet.source_identifier === identifier))
+    if (owningDoc) {
+      const key = owningDoc.document_id ?? `name:${owningDoc.document_name}`
+      setExpandedDocs((current) => ({ ...current, [key]: true }))
+    }
     setHighlightedSource(identifier)
     if (highlightTimer.current !== null) window.clearTimeout(highlightTimer.current)
     highlightTimer.current = window.setTimeout(() => setHighlightedSource(null), 2200)
     window.setTimeout(() => {
       document.getElementById(sourceDomId(message.id, identifier))?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    }, 120)
-  }, [message.id, showSources])
+    }, 160)
+  }, [documentSources, message.id, showSources])
 
   function handleCopy() {
     onCopy()
@@ -1452,7 +1533,7 @@ function MessageBlock({
       ),
     }}
   >
-    {message.content.replace(/\[(S\d+)\]/g, (whole, identifier: string) => sourceById.has(identifier) ? `[${identifier}](#${identifier})` : whole)}
+    {message.content.replace(/\[(S\d+)\]/g, (whole, identifier: string) => sourceById.has(identifier) ? `[${identifier}](#${identifier})` : `${whole} (source not attributed)`)}
   </ReactMarkdown>
 
   if (!assistant) {
@@ -1606,7 +1687,7 @@ function MessageBlock({
           </Typography>
         )}
 
-        {/* Sources Section — strictly hidden while pending/generating, collapsed by default when complete */}
+        {/* Sources Section — grouped by unique document, hidden while generating, collapsed by default */}
         {showSources && (
           <Box sx={{ mt: 1.5 }}>
             <Stack direction="row" alignItems="center" spacing={1.25} flexWrap="wrap" useFlexGap>
@@ -1634,153 +1715,216 @@ function MessageBlock({
                   '& .MuiButton-endIcon': { ml: 0.35 },
                 }}
               >
-                Sources ({message.sources.length}){message.attribution_status ? ` · ${message.attribution_status}` : ''}
+                Sources ({documentSources.length})
               </Button>
               <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem' }}>
-                {sourcesExpanded ? 'Click a document to preview' : 'Click to show sources'}
+                {hasAttribution && typeof message.total_contribution === 'number'
+                  ? `Shares of matched evidence${message.attribution_status === 'partial' ? ' · some claims unverified' : ''}`
+                  : 'Attribution unavailable'}
               </Typography>
             </Stack>
 
             <Collapse in={sourcesExpanded} unmountOnExit>
-              <Stack direction="row" spacing={0.65} flexWrap="wrap" useFlexGap sx={{ mt: 1.1 }}>
-                {message.sources.map((source) => {
-                  const pct = source.contribution_percentage
-                  const label = pct !== null
-                    ? source.source_identifier + " · " + source.document_name + (source.page_number ? " (p." + source.page_number + ")" : "") + " · " + pct + "%"
-                    : source.source_identifier + " · " + source.document_name + (source.page_number ? " (p." + source.page_number + ")" : "")
-                  return (
-                    <Tooltip key={source.source_identifier} title={source.document_id ? 'Click to preview document' : 'Source excerpt'}>
-                      <Chip
-                        size="small"
-                        icon={<Box component="span" sx={{ display: 'inline-flex', pl: 0.4, color: highlightedSource === source.source_identifier ? 'inherit' : 'primary.main' }}><ActionGlyph name="document" size={13} /></Box>}
-                        label={label}
-                        onClick={() => source.document_id ? onPreview(source) : revealSource(source.source_identifier)}
-                        variant={highlightedSource === source.source_identifier ? 'filled' : 'outlined'}
-                        color={highlightedSource === source.source_identifier ? 'primary' : 'default'}
-                        sx={{
-                          maxWidth: 260,
-                          height: 26,
-                          fontSize: '0.72rem',
-                          fontWeight: 600,
-                          borderRadius: 1.5,
-                          '& .MuiChip-label': { overflow: 'hidden', textOverflow: 'ellipsis' },
-                        }}
-                      />
-                    </Tooltip>
-                  )
-                })}
-              </Stack>
+              <Stack spacing={1} sx={{ mt: 1.15 }}>
+                {documentSources.map((doc) => {
+                  const docKey = doc.document_id ?? `name:${doc.document_name}`
+                  const isDocExpanded = Boolean(expandedDocs[docKey])
+                  const pct = typeof doc.contribution_percentage === 'number' ? doc.contribution_percentage : null
+                  const pagesLabel = doc.page_numbers.length
+                    ? `Page${doc.page_numbers.length === 1 ? '' : 's'} ${doc.page_numbers.join(', ')}`
+                    : null
+                  const previewSource: Source = {
+                    source_identifier: doc.snippets[0]?.source_identifier ?? 'S1',
+                    document_id: doc.document_id,
+                    document_name: doc.document_name,
+                    document_format: doc.document_format,
+                    page_number: doc.page_numbers[0] ?? null,
+                    section_name: doc.snippets[0]?.section_name ?? null,
+                    chunk_id: doc.chunk_ids[0] ?? '',
+                    source_excerpt: doc.snippets[0]?.source_excerpt ?? '',
+                    relevance_score: doc.max_relevance_score,
+                    contribution_percentage: pct,
+                  }
 
-              <Stack spacing={0.85} sx={{ mt: 1.1 }}>
-                {message.sources.map((source) => {
-                  const pct = source.contribution_percentage
-                  const isHighlighted = highlightedSource === source.source_identifier
                   return (
-                    <Paper
-                      id={sourceDomId(message.id, source.source_identifier)}
-                      key={source.source_identifier}
-                      variant="outlined"
-                      sx={(theme) => ({
-                        p: 1.25,
-                        minWidth: 0,
+                    <Box
+                      key={docKey}
+                      sx={{
+                        px: 1.4,
+                        py: 1.1,
                         borderRadius: 2,
-                        bgcolor: isHighlighted ? alpha(theme.palette.primary.main, 0.055) : '#FAFCFB',
-                        borderColor: isHighlighted ? theme.palette.primary.main : '#E5EBE8',
-                        transition: 'background-color 220ms ease, border-color 220ms ease',
-                      })}
+                        border: '1px solid #E5EBE8',
+                        bgcolor: '#FAFCFB',
+                        minWidth: 0,
+                      }}
                     >
-                      <Stack direction="row" spacing={1.1} alignItems="flex-start">
-                        <Typography
-                          variant="caption"
-                          sx={{
-                            px: 0.65,
-                            py: '1px',
-                            borderRadius: 1,
-                            fontSize: '0.69rem',
-                            fontWeight: 700,
-                            color: 'primary.main',
-                            bgcolor: 'rgba(0, 72, 44, 0.08)',
-                            flexShrink: 0,
-                            mt: 0.1,
-                          }}
-                        >
-                          {source.source_identifier}
-                        </Typography>
-                        <Box sx={{ minWidth: 0, flex: 1 }}>
-                          <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
-                            <Button
-                              size="small"
-                              onClick={() => onPreview(source)}
-                              disabled={!source.document_id}
-                              sx={{
-                                p: 0,
-                                minWidth: 0,
-                                minHeight: 0,
-                                fontSize: '0.82rem',
-                                fontWeight: 650,
-                                color: 'text.primary',
-                                textTransform: 'none',
-                                justifyContent: 'flex-start',
-                                textAlign: 'left',
-                                overflowWrap: 'anywhere',
-                                '&:hover': { color: 'primary.main', bgcolor: 'transparent' },
-                              }}
-                            >
-                              {source.document_name}
-                            </Button>
-                            {source.document_id && (
-                              <Button
-                                size="small"
-                                variant="text"
-                                onClick={() => onPreview(source)}
-                                sx={{ minHeight: 24, px: 0.85, fontSize: '0.72rem', fontWeight: 600, flexShrink: 0 }}
-                              >
-                                Preview
-                              </Button>
-                            )}
-                          </Stack>
-                          <Typography variant="caption" display="block" color="text.secondary" sx={{ fontSize: '0.72rem', mt: 0.15 }}>
-                            {[source.document_format?.toUpperCase(), source.page_number ? `Page ${source.page_number}` : null, source.section_name].filter(Boolean).join(' · ') || 'Document passage'}
-                          </Typography>
-                          <Typography
-                            variant="body2"
-                            color="text.secondary"
+                      <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
+                        <Stack direction="row" alignItems="center" spacing={0.85} sx={{ minWidth: 0, flex: 1 }}>
+                          <Box component="span" sx={{ display: 'inline-flex', color: 'primary.main', flexShrink: 0 }}>
+                            <ActionGlyph name="document" size={15} />
+                          </Box>
+                          <Button
+                            size="small"
+                            onClick={() => onPreview(previewSource)}
+                            disabled={!doc.document_id}
                             sx={{
-                              mt: 0.55,
-                              fontSize: '0.8125rem',
-                              lineHeight: 1.55,
-                              display: '-webkit-box',
-                              WebkitLineClamp: 3,
-                              WebkitBoxOrient: 'vertical',
+                              p: 0,
+                              minWidth: 0,
+                              minHeight: 0,
+                              fontSize: '0.84rem',
+                              fontWeight: 650,
+                              color: 'text.primary',
+                              textTransform: 'none',
+                              justifyContent: 'flex-start',
+                              textAlign: 'left',
                               overflow: 'hidden',
+                              textOverflow: 'ellipsis',
+                              whiteSpace: 'nowrap',
+                              '&:hover': { color: 'primary.main', bgcolor: 'transparent' },
                             }}
                           >
-                            {source.source_excerpt}
-                          </Typography>
-                        </Box>
+                            {doc.document_name}
+                          </Button>
+                        </Stack>
+
+                        <Stack direction="row" alignItems="center" spacing={0.75} sx={{ flexShrink: 0 }}>
+                          {hasAttribution && pct !== null && (
+                            <Box sx={{ position: 'relative', display: 'inline-flex', width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
+                              <CircularProgress
+                                variant="determinate"
+                                value={100}
+                                size={36}
+                                thickness={3.5}
+                                aria-hidden="true"
+                                sx={{ position: 'absolute', color: '#E5EBE8' }}
+                              />
+                              <CircularProgress
+                                variant="determinate"
+                                value={Math.max(0, Math.min(100, pct))}
+                                size={36}
+                                thickness={3.5}
+                                aria-label={`${doc.document_name} contribution ${formatPercentage(pct)}`}
+                                sx={{ position: 'absolute', color: 'primary.main', '& .MuiCircularProgress-circle': { strokeLinecap: 'round' } }}
+                              />
+                              <Typography variant="caption" sx={{ fontSize: '0.52rem', fontWeight: 700, color: 'primary.main', fontVariantNumeric: 'tabular-nums' }}>
+                                {formatPercentage(pct)}
+                              </Typography>
+                            </Box>
+                          )}
+                          <Tooltip title={isDocExpanded ? 'Hide evidence snippets' : 'Show evidence snippets'}>
+                            <IconButton
+                              size="small"
+                              aria-label={`${isDocExpanded ? 'Hide' : 'Show'} evidence from ${doc.document_name}`}
+                              onClick={() => setExpandedDocs((current) => ({ ...current, [docKey]: !current[docKey] }))}
+                              sx={{ width: 24, height: 24, color: 'text.secondary' }}
+                            >
+                              <ActionGlyph name={isDocExpanded ? 'chevronUp' : 'chevronDown'} size={16} />
+                            </IconButton>
+                          </Tooltip>
+                        </Stack>
                       </Stack>
-                      {pct !== null && (
-                        <LinearProgress
-                          size="small"
-                          variant="determinate"
-                          value={pct}
-                          sx={{ mt: 0.25 }}
-                        />
-                      )}
-                    </Paper>
+
+                      <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} sx={{ mt: 0.55 }}>
+                        <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem' }}>
+                          {[
+                            doc.document_format?.toUpperCase(),
+                            pagesLabel,
+                            `${doc.snippets.length} passage${doc.snippets.length === 1 ? '' : 's'}`,
+                          ].filter(Boolean).join(' · ')}
+                        </Typography>
+                        {doc.document_id && (
+                          <Button
+                            size="small"
+                            variant="text"
+                            onClick={() => onPreview(previewSource)}
+                            sx={{ minHeight: 22, px: 0.65, fontSize: '0.72rem', fontWeight: 600 }}
+                          >
+                            Preview
+                          </Button>
+                        )}
+                      </Stack>
+
+                      <Collapse in={isDocExpanded} unmountOnExit>
+                        <Stack spacing={0.75} sx={{ mt: 0.9, pt: 0.85, borderTop: '1px solid #E8EEEA' }}>
+                          {doc.snippets.map((snippet) => {
+                            const isHighlighted = highlightedSource === snippet.source_identifier
+                            return (
+                              <Box
+                                id={sourceDomId(message.id, snippet.source_identifier)}
+                                key={snippet.source_identifier}
+                                sx={(theme) => ({
+                                  p: 0.95,
+                                  borderRadius: 1.5,
+                                  bgcolor: isHighlighted ? alpha(theme.palette.primary.main, 0.08) : '#FFFFFF',
+                                  border: '1px solid',
+                                  borderColor: isHighlighted ? theme.palette.primary.main : '#E9EFEC',
+                                  transition: 'background-color 200ms ease, border-color 200ms ease',
+                                })}
+                              >
+                                <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
+                                  <Stack direction="row" alignItems="center" spacing={0.65}>
+                                    <Typography
+                                      variant="caption"
+                                      sx={{
+                                        px: 0.6,
+                                        py: '1px',
+                                        borderRadius: 1,
+                                        fontSize: '0.68rem',
+                                        fontWeight: 700,
+                                        color: 'primary.main',
+                                        bgcolor: 'rgba(0, 72, 44, 0.08)',
+                                      }}
+                                    >
+                                      {snippet.source_identifier}
+                                    </Typography>
+                                    {snippet.page_number !== null && (
+                                      <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
+                                        Page {snippet.page_number}
+                                      </Typography>
+                                    )}
+                                  </Stack>
+                                  <Tooltip title="Retrieval ranking score (separate from answer contribution percentage)">
+                                    <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.69rem', fontVariantNumeric: 'tabular-nums' }}>
+                                      Retrieval {snippet.relevance_score.toFixed(4)}
+                                    </Typography>
+                                  </Tooltip>
+                                </Stack>
+                                <Typography
+                                  variant="body2"
+                                  color="text.secondary"
+                                  sx={{
+                                    mt: 0.45,
+                                    fontSize: '0.79rem',
+                                    lineHeight: 1.5,
+                                    whiteSpace: 'pre-wrap',
+                                    overflowWrap: 'anywhere',
+                                  }}
+                                >
+                                  {snippet.source_excerpt}
+                                </Typography>
+                              </Box>
+                            )
+                          })}
+                        </Stack>
+                      </Collapse>
+                    </Box>
                   )
                 })}
               </Stack>
 
-              {message.attribution_status && (
-                <Stack direction="row" alignItems="center" sx={{ mt: 0.75 }}>
-                  <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem' }}>
-                    {message.attribution_status}
-                  </Typography>
-                </Stack>
-              )}
+              <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.85, fontSize: '0.71rem' }}>
+                {hasAttribution && typeof message.total_contribution === 'number'
+                  ? `Estimated shares of matched evidence. ${message.attribution_status === 'partial' ? 'Some answer claims could not be linked to a source.' : 'Matching does not verify every claim.'}`
+                  : 'Source attribution unavailable for this response.'}
+              </Typography>
             </Collapse>
           </Box>
+        )}
+
+        {showNoAttributionNote && (
+          <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1, fontSize: '0.72rem' }}>
+            Source attribution unavailable — no reliable link to a supporting passage was found.
+          </Typography>
         )}
 
         {/* Understated Message Actions */}

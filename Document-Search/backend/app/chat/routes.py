@@ -6,21 +6,27 @@ import logging
 import re
 import time
 from collections.abc import AsyncIterator
-from datetime import datetime, timedelta, timezone, UTC
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import Engine, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.chat.attribution import compute_evidence_attribution, group_document_sources
 from app.chat.model import ChatConversation, ChatMessage, ChatMessageSource
 from app.documents.http import DocumentRoute, error
 from app.documents.routes import contains_pattern
-from app.search.routes import SearchRequest, execute_search
+from app.search.routes import (
+    SearchRequest,
+    execute_search,
+    extract_content_terms,
+    minimum_content_matches,
+)
 
 router = APIRouter(prefix="/api/v1/chat", tags=["AI chat"], route_class=DocumentRoute)
 logger = logging.getLogger(__name__)
@@ -70,6 +76,27 @@ class SourceView(BaseModel):
     contribution_percentage: float | None = None
 
 
+class DocumentSourceSnippet(BaseModel):
+    source_identifier: str
+    chunk_id: str
+    page_number: int | None = None
+    section_name: str | None = None
+    source_excerpt: str
+    relevance_score: float
+    contribution_percentage: float | None = None
+
+
+class DocumentSourceView(BaseModel):
+    document_id: UUID | None = None
+    document_name: str
+    document_format: str | None = None
+    contribution_percentage: float | None = None
+    chunk_ids: list[str] = Field(default_factory=list)
+    page_numbers: list[int] = Field(default_factory=list)
+    max_relevance_score: float = 0.0
+    snippets: list[DocumentSourceSnippet] = Field(default_factory=list)
+
+
 class MessageView(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -83,8 +110,18 @@ class MessageView(BaseModel):
     error_message: str | None = None
     parent_message_id: UUID | None = None
     sources: list[SourceView] = Field(default_factory=list)
+    document_sources: list[DocumentSourceView] = Field(default_factory=list)
     total_contribution: float | None = None
     attribution_status: str | None = None
+
+    @model_validator(mode="after")
+    def populate_document_sources(self) -> "MessageView":
+        if not self.document_sources and self.sources:
+            grouped = group_document_sources([src.model_dump() for src in self.sources])
+            self.document_sources = [
+                DocumentSourceView.model_validate(item) for item in grouped
+            ]
+        return self
 
 
 class ConversationView(BaseModel):
@@ -171,13 +208,37 @@ def bounded_history(
     return selected
 
 
+_FOLLOW_UP_PRONOUN_RE = re.compile(
+    r"\b(?:it|its|they|them|their|this|that|these|those|he|she|his|her|"
+    r"above|previous|former|latter|both)\b",
+    re.IGNORECASE,
+)
+_FOLLOW_UP_PREFIX_RE = re.compile(
+    r"^(?:and|also|what\s+about|how\s+about|tell\s+me\s+more|more\s+details?|"
+    r"explain\s+more|elaborate|expand|clarify|give\s+(?:an\s+)?examples?|"
+    r"in\s+detail|can\s+you\s+elaborate|"
+    r"summarize\s+(?:that|it|them|this))\b",
+    re.IGNORECASE,
+)
+
+
+def is_follow_up_question(question: str) -> bool:
+    """Return True only when the question actually references prior turn context."""
+    stripped = question.strip()
+    if not stripped:
+        return False
+    return bool(
+        _FOLLOW_UP_PREFIX_RE.search(stripped) or _FOLLOW_UP_PRONOUN_RE.search(stripped)
+    )
+
+
 def retrieval_query(question: str, history: list[dict]) -> str:
     previous_user = next(
         (item["content"] for item in reversed(history) if item["role"] == "user"),
         None,
     )
-    if previous_user and len(question.split()) <= 8:
-        return f"{previous_user[-600:]}\nFollow-up: {question}"[:1000]
+    if previous_user and is_follow_up_question(question):
+        return f"{previous_user[-400:]} {question}"[:1000]
     return question[:1000]
 
 
@@ -420,142 +481,102 @@ def recent_history(session: Session, conversation_id: UUID, limit: int) -> list[
 
 
 def _execute_rag_search(payload: SearchRequest, request: Request):
-    if "include_full_text" in inspect.signature(execute_search).parameters:
-        return execute_search(payload, request, include_full_text=True)
-    return execute_search(payload, request)
+    params = inspect.signature(execute_search).parameters
+    kwargs = {}
+    if "include_full_text" in params:
+        kwargs["include_full_text"] = True
+    if "strict_keyword" in params:
+        kwargs["strict_keyword"] = True
+    return execute_search(payload, request, **kwargs)
 
 
-def _source_context(retrieval, settings) -> tuple[list[dict], list[str]]:
+def _chunk_is_relevant_for_rag(chunk, query_terms: list[str], title: str) -> bool:
+    """Filter out weak keyword-only/stopword noise before sending context to LLM."""
+    modes = getattr(chunk, "matched_modes", None)
+    # Backward compatibility for mocked/test retrieval results without provenance.
+    if not modes:
+        return True
+    if "semantic" in modes:
+        # Semantic hits already cleared OpenSearch's configured min_score threshold.
+        return True
+    # Keyword-only hit: require concrete content-term coverage in text + title.
+    if not query_terms:
+        return False
+    combined = (
+        f"{title} {getattr(chunk, 'full_text', None) or chunk.snippet}".casefold()
+    )
+    matched = sum(1 for term in query_terms if term in combined)
+    return matched >= minimum_content_matches(len(query_terms))
+
+
+def _source_context(
+    retrieval, settings, query: str = ""
+) -> tuple[list[dict], list[str]]:
     sources: list[dict] = []
     context: list[str] = []
     seen: set[tuple[str, str]] = set()
     budget = settings.rag_max_context_chars
+    query_terms = extract_content_terms(query, strip_rag_filler=True) if query else []
+
+    qualifying_by_doc: list[list[tuple]] = []
     for result in retrieval.results:
+        doc_chunks: list[tuple] = []
         for chunk in result.chunks:
+            chunk_text = getattr(chunk, "full_text", None) or chunk.snippet
+            inventory_rows = len(
+                re.findall(r"\b(?:document|file) name\s*:", chunk_text, re.I)
+            )
+            wants_inventory = re.search(
+                r"\b(?:inventory|catalog|file size|date created|creation date|"
+                r"upload date|uploaded|file metadata)\b",
+                query,
+                re.I,
+            )
+            if inventory_rows >= 2 and not wants_inventory:
+                continue
+            if not _chunk_is_relevant_for_rag(chunk, query_terms, result.title):
+                continue
             key = (str(result.document_id), chunk.chunk_id)
-            if key in seen or budget <= 0 or len(sources) >= settings.rag_top_k:
+            if key in seen:
                 continue
             seen.add(key)
-            excerpt_source = getattr(chunk, "full_text", None) or chunk.snippet
-            excerpt = excerpt_source[: min(2000, budget)]
-            budget -= len(excerpt)
-            identifier = f"S{len(sources) + 1}"
-            source = {
-                "source_identifier": identifier,
-                "document_id": result.document_id,
-                "document_name": result.title,
-                "document_format": result.format,
-                "page_number": chunk.page_start,
-                "section_name": None,
-                "chunk_id": chunk.chunk_id,
-                "source_excerpt": excerpt,
-                "relevance_score": chunk.score,
-            }
-            sources.append(source)
-            locator = f", page {chunk.page_start}" if chunk.page_start else ""
-            context.append(
-                f"[{identifier}] {result.title} ({result.format}{locator})\n{excerpt}"
-            )
+            doc_chunks.append((result, chunk))
+        if doc_chunks:
+            qualifying_by_doc.append(doc_chunks)
+
+    # Preserve the search service's document and chunk ranking.
+    ordered = [item for doc_chunks in qualifying_by_doc for item in doc_chunks]
+
+    for result, chunk in ordered:
+        if budget <= 0 or len(sources) >= settings.rag_top_k:
+            break
+        excerpt_source = getattr(chunk, "full_text", None) or chunk.snippet
+        excerpt = excerpt_source[: min(2000, budget)]
+        budget -= len(excerpt)
+        identifier = f"S{len(sources) + 1}"
+        source = {
+            "source_identifier": identifier,
+            "document_id": result.document_id,
+            "document_name": result.title,
+            "document_format": result.format,
+            "page_number": chunk.page_start,
+            "section_name": None,
+            "chunk_id": chunk.chunk_id,
+            "source_excerpt": excerpt,
+            "relevance_score": chunk.score,
+            "contribution_percentage": None,
+        }
+        sources.append(source)
+        locator = f", page {chunk.page_start}" if chunk.page_start else ""
+        context.append(
+            f"[{identifier}] {result.title} ({result.format}{locator})\n{excerpt}"
+        )
     return sources, context
 
 
-def calculate_source_contributions(
-    answer_text: str, sources: list[dict]
-) -> dict:
-    """Calculate source contribution percentages based on evidence in the answer.
-
-    Methodology (evidence-weighted, not similarity-scores-alone):
-    1. Parse the generated answer for [S#] citations (e.g., [S1], [S2])
-    2. If no citations found → attribution is unavailable
-    3. Map each cited identifier to its source dict (S1 → sources[0], S2 → sources[1], etc.)
-    4. Group cited chunks by document_id, summing their relevance_scores as evidence weight
-    5. Normalize: each document's total relevance score / grand total * 100
-    6. If total weight is 0, distribute equally among cited documents
-    7. If no documents are cited → attribution unavailable
-
-    Returns:
-        dict with keys:
-        - "attribution_status": "available" or "unavailable"
-        - "total_contribution": float (100.0 when available) or None
-        - "contributions": dict of document_id -> percentage (float)
-    """
-    import re
-
-    # Step 1: Parse answer for [S#] citations
-    citations = re.findall(r"\[S(\d+)\]", answer_text)
-
-    if not citations:
-        return {
-            "attribution_status": "unavailable",
-            "total_contribution": None,
-            "contributions": {},
-        }
-
-    # Step 2: Deduplicate citation numbers and map to source indices
-    # S1 → index 0, S2 → index 1, etc.
-    cited_indices = set(int(c) - 1 for c in citations)  # zero-based indices
-
-    # Filter to only indices that exist in the sources list
-    valid_cited = {idx for idx in cited_indices if 0 <= idx < len(sources)}
-    if not valid_cited:
-        return {
-            "attribution_status": "unavailable",
-            "total_contribution": None,
-            "contributions": {},
-        }
-
-    # Step 3: Group by document_id, summing relevance scores of cited chunks
-    document_weights: dict[str, float] = {}
-    for idx in valid_cited:
-        source = sources[idx]
-        doc_id = str(source["document_id"])
-        score = source["relevance_score"]
-        if doc_id not in document_weights:
-            document_weights[doc_id] = 0.0
-        document_weights[doc_id] += score
-
-    if not document_weights:
-        return {
-            "attribution_status": "unavailable",
-            "total_contribution": None,
-            "contributions": {},
-        }
-
-    # Step 4: Normalize to percentages
-    total_weight = sum(document_weights.values())
-
-    contributions: dict[str, float] = {}
-    if total_weight > 0:
-        for doc_id, weight in document_weights.items():
-            contributions[doc_id] = round(weight / total_weight * 100, 1)
-    else:
-        # Fallback: equal distribution among cited documents
-        num_docs = len(document_weights)
-        if num_docs > 0:
-            equal_share = 100.0 / num_docs
-            for doc_id in document_weights:
-                contributions[doc_id] = round(equal_share, 1)
-
-    return {
-        "attribution_status": "available",
-        "total_contribution": 100.0,
-        "contributions": contributions,
-    }
-
-
-def _set_message_attribution(assistant, content: str, sources: list[dict]) -> None:
-    """Set contribution percentages and attribution status on a message object."""
-    contribution_data = calculate_source_contributions(content, sources)
-    # Add contribution percentage to each source dict
-    for idx, source in enumerate(sources):
-        doc_id = str(source["document_id"])
-        if doc_id in contribution_data["contributions"]:
-            source["contribution_percentage"] = contribution_data["contributions"][doc_id]
-        else:
-            source["contribution_percentage"] = 0.0
-    # Set attribution status on the message object for API response
-    assistant.total_contribution = contribution_data["total_contribution"]
-    assistant.attribution_status = contribution_data["attribution_status"]
+def calculate_source_contributions(answer_text: str, sources: list[dict]) -> dict:
+    """Backward-compatible wrapper around evidence-weighted attribution."""
+    return compute_evidence_attribution(answer_text, sources)
 
 
 def persist_terminal_message(
@@ -569,6 +590,8 @@ def persist_terminal_message(
     started: float,
     sources: list[dict],
     error_message: str | None = None,
+    total_contribution: float | None = None,
+    attribution_status: str | None = None,
 ) -> None:
     with (
         Session(request.app.state.engine, expire_on_commit=False) as session,
@@ -582,6 +605,8 @@ def persist_terminal_message(
         message.status = status_value
         message.model = model
         message.error_message = error_message
+        message.total_contribution = total_contribution
+        message.attribution_status = attribution_status
         message.execution_time_ms = int((time.perf_counter() - started) * 1000)
         message.updated_at = datetime.now(UTC)
         existing = set(
@@ -591,7 +616,7 @@ def persist_terminal_message(
                 )
             )
         )
-        for source in sources:
+        for order, source in enumerate(sources, start=1):
             if source["source_identifier"] in existing:
                 continue
             session.add(
@@ -603,10 +628,13 @@ def persist_terminal_message(
                     document_name=source["document_name"],
                     document_format=source["document_format"],
                     page_number=source["page_number"],
+                    contribution_percentage=source.get("contribution_percentage"),
                     section_name=source["section_name"],
                     source_excerpt=source["source_excerpt"],
                     relevance_score=source["relevance_score"],
-                    source_order=int(source["source_identifier"][1:]),
+                    source_order=int(source["source_identifier"][1:])
+                    if source["source_identifier"][1:].isdigit()
+                    else order,
                 )
             )
         conversation.last_message_at = datetime.now(UTC)
@@ -791,7 +819,7 @@ async def start_generation(
                 ),
                 cancel_event,
             )
-            sources, context = _source_context(retrieval, settings)
+            sources, context = _source_context(retrieval, settings, query=lookup)
             yield sse(
                 "retrieval",
                 {
@@ -818,6 +846,10 @@ async def start_generation(
                     "evidence with only the supplied [S#] identifiers immediately "
                     "after each claim. Never invent a citation, document name, page, "
                     "date, or fact. Format responses for quick reading in Markdown: "
+                    "A file name or inventory record alone does not describe that "
+                    "file's contents. Only claim a document covers a topic when "
+                    "its actual content supports that claim. Do not equate file "
+                    "creation dates with policy updates or effective dates. "
                     "start with a direct 1-2 sentence answer, then list key facts, "
                     "numbers, or dates as concise bullet points. If excerpts conflict, "
                     "add a brief note explaining the difference without guessing "
@@ -922,21 +954,11 @@ async def start_generation(
             if cancel_event.is_set():
                 raise GenerationStopped
 
-            # Calculate source contribution percentages based on evidence in the answer
-            contribution_data = calculate_source_contributions(content, sources)
-            # Add contribution percentage to each source dict
-            for idx, source in enumerate(sources):
-                doc_id = str(source["document_id"])
-                if doc_id in contribution_data["contributions"]:
-                    source["contribution_percentage"] = contribution_data["contributions"][
-                        doc_id
-                    ]
-                else:
-                    source["contribution_percentage"] = 0.0
-
-            # Set attribution status on the message object for API response
-            assistant.total_contribution = contribution_data["total_contribution"]
-            assistant.attribution_status = contribution_data["attribution_status"]
+            attribution = compute_evidence_attribution(content, sources)
+            used_sources = attribution["used_sources"]
+            doc_sources = attribution["document_sources"]
+            total_contribution = attribution["total_contribution"]
+            attribution_status = attribution["attribution_status"]
 
             persist_terminal_message(
                 request,
@@ -946,19 +968,24 @@ async def start_generation(
                 status_value="completed",
                 model=settings.ollama_model,
                 started=started,
-                sources=sources,
+                sources=used_sources,
+                total_contribution=total_contribution,
+                attribution_status=attribution_status,
             )
             yield sse(
                 "completed",
                 {
                     "message_id": str(assistant_id),
                     "content": content,
+                    "sources": used_sources,
+                    "document_sources": doc_sources,
+                    "total_contribution": total_contribution,
+                    "attribution_status": attribution_status,
                     "execution_time_ms": int((time.perf_counter() - started) * 1000),
                 },
             )
         except GenerationStopped:
-            # Calculate contributions for cancelled response
-            _set_message_attribution(assistant, content, sources)
+            attribution = compute_evidence_attribution(content, sources)
             persist_terminal_message(
                 request,
                 message_id=assistant_id,
@@ -967,19 +994,24 @@ async def start_generation(
                 status_value="cancelled",
                 model=settings.ollama_model,
                 started=started,
-                sources=sources,
+                sources=attribution["used_sources"],
+                total_contribution=attribution["total_contribution"],
+                attribution_status=attribution["attribution_status"],
             )
             yield sse(
                 "cancelled",
                 {
                     "message_id": str(assistant_id),
                     "content": content,
+                    "sources": attribution["used_sources"],
+                    "document_sources": attribution["document_sources"],
+                    "total_contribution": attribution["total_contribution"],
+                    "attribution_status": attribution["attribution_status"],
                     "execution_time_ms": int((time.perf_counter() - started) * 1000),
                 },
             )
         except asyncio.CancelledError:
-            # Calculate contributions for cancelled response
-            _set_message_attribution(assistant, content, sources)
+            attribution = compute_evidence_attribution(content, sources)
             try:
                 persist_terminal_message(
                     request,
@@ -989,7 +1021,9 @@ async def start_generation(
                     status_value="cancelled",
                     model=settings.ollama_model,
                     started=started,
-                    sources=sources,
+                    sources=attribution["used_sources"],
+                    total_contribution=attribution["total_contribution"],
+                    attribution_status=attribution["attribution_status"],
                 )
             except Exception:
                 logger.exception("Unable to persist cancelled chat response")
@@ -997,8 +1031,6 @@ async def start_generation(
         except Exception as exc:
             logger.exception("Chat response generation failed")
             message = str(exc)[:480] or "The local AI response could not be generated."
-            # Calculate contributions for failed response
-            _set_message_attribution(assistant, content, sources)
             try:
                 persist_terminal_message(
                     request,
@@ -1008,8 +1040,10 @@ async def start_generation(
                     status_value="failed",
                     model=settings.ollama_model,
                     started=started,
-                    sources=sources,
+                    sources=[],
                     error_message=message,
+                    total_contribution=None,
+                    attribution_status="unavailable",
                 )
             except Exception:
                 logger.exception("Unable to persist failed chat response")

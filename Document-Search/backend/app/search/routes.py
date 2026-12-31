@@ -80,6 +80,9 @@ class MatchingChunk(BaseModel):
     chunk_id: str
     snippet: str
     full_text: str | None = Field(default=None, exclude=True)
+    keyword_score: float | None = Field(default=None, exclude=True)
+    semantic_score: float | None = Field(default=None, exclude=True)
+    matched_modes: list[str] | None = Field(default=None, exclude=True)
     score: float
     page_start: int | None
     page_end: int | None
@@ -130,11 +133,92 @@ def snippet(content: str, query: str) -> str:
     )
 
 
-def keyword_query(query: str) -> dict:
+_STOPWORDS = frozenset(
+    {
+        "a", "about", "above", "after", "again", "against", "all", "am", "an",
+        "and", "any", "are", "aren", "as", "at", "be", "because", "been",
+        "before", "being", "below", "between", "both", "but", "by", "can",
+        "could", "did", "do", "does", "doing", "down", "during", "each", "few",
+        "for", "from", "further", "get", "give", "got", "had", "has", "have",
+        "having", "he", "her", "here", "hers", "herself", "him", "himself",
+        "his", "how", "if", "in", "into", "is", "it", "its", "itself", "just",
+        "let", "like", "me", "more", "most", "my", "myself", "no", "nor", "not",
+        "now", "of", "off", "on", "once", "only", "or", "other", "our", "ours",
+        "ourselves", "out", "over", "own", "please", "same", "she", "should",
+        "so", "some", "such", "tell", "than", "that", "the", "their", "theirs",
+        "them", "themselves", "then", "there", "these", "they", "this", "those",
+        "through", "to", "too", "under", "until", "up", "very", "want", "was",
+        "we", "were", "what", "when", "where", "which", "while", "who", "whom",
+        "why", "will", "with", "would", "you", "your", "yours", "yourself",
+    }
+)
+_RAG_QUERY_FILLER = frozenset(
+    {
+        "available", "compare", "content", "contents", "describe", "describes",
+        "detail", "details", "doc", "docs", "document", "documents", "explain",
+        "file", "files", "find", "info", "information", "library", "list",
+        "listed", "mention", "mentioned", "mentions", "overview", "provide",
+        "provides", "regarding", "related", "show", "summarize", "summary",
+    }
+)
+
+
+def extract_content_terms(query: str, *, strip_rag_filler: bool = False) -> list[str]:
+    """Extract normalized non-stopword query terms, preserving first-seen order."""
+    tokens = re.findall(r"[a-zA-Z0-9]+", query.casefold())
+    ignored = _STOPWORDS | _RAG_QUERY_FILLER if strip_rag_filler else _STOPWORDS
+    seen: set[str] = set()
+    terms: list[str] = []
+    for token in tokens:
+        if token in ignored or (len(token) < 2 and not token.isdigit()):
+            continue
+        if token not in seen:
+            seen.add(token)
+            terms.append(token)
+    return terms
+
+
+def minimum_content_matches(term_count: int) -> int:
+    if term_count <= 1:
+        return 1
+    if term_count <= 4:
+        return 2
+    return max(2, math.ceil(term_count * 0.5))
+
+
+def keyword_query(query: str, *, strict_content_terms: bool = False) -> dict | None:
     fields = ["title^2", "text"]
     if len(query) >= 2 and query.startswith('"') and query.endswith('"'):
         return {
             "multi_match": {"query": query[1:-1], "fields": fields, "type": "phrase"}
+        }
+    if strict_content_terms:
+        terms = extract_content_terms(query, strip_rag_filler=True)
+        if not terms:
+            return None
+        cleaned = " ".join(terms)
+        min_match = minimum_content_matches(len(terms))
+        return {
+            "bool": {
+                "should": [
+                    {
+                        "multi_match": {
+                            "query": cleaned,
+                            "fields": fields,
+                            "minimum_should_match": str(min_match),
+                        }
+                    },
+                    {
+                        "multi_match": {
+                            "query": cleaned,
+                            "fields": fields,
+                            "type": "phrase",
+                            "boost": 2,
+                        }
+                    },
+                ],
+                "minimum_should_match": 1,
+            }
         }
     return {
         "bool": {
@@ -175,6 +259,7 @@ def execute_search(
     request: Request,
     *,
     include_full_text: bool = False,
+    strict_keyword: bool = False,
 ) -> SearchResponse:
     started = perf_counter()
     logger.info(
@@ -250,6 +335,7 @@ def execute_search(
         },
     )
     rankings = []
+    provenance: dict[str, dict] = {}
     try:
         if not client.indices.exists(index=index):
             return SearchResponse(
@@ -261,20 +347,33 @@ def execute_search(
                 candidate_limit=limit,
             )
         if payload.mode in ("keyword", "hybrid"):
-            keyword = client.search(
-                index=index,
-                body={
-                    "size": limit,
-                    "_source": SOURCE_FIELDS,
-                    "query": {
-                        "bool": {
-                            "must": [keyword_query(payload.query)],
-                            "filter": [eligibility],
-                        }
-                    },
-                },
+            kw_clause = keyword_query(
+                payload.query, strict_content_terms=strict_keyword
             )
-            rankings.append(keyword["hits"]["hits"])
+            if kw_clause is not None:
+                keyword = client.search(
+                    index=index,
+                    body={
+                        "size": limit,
+                        "_source": SOURCE_FIELDS,
+                        "query": {
+                            "bool": {
+                                "must": [kw_clause],
+                                "filter": [eligibility],
+                            }
+                        },
+                    },
+                )
+                kw_hits = keyword["hits"]["hits"]
+                for hit in kw_hits:
+                    entry = provenance.setdefault(
+                        hit["_id"],
+                        {"keyword_score": None, "semantic_score": None, "modes": []},
+                    )
+                    entry["keyword_score"] = float(hit.get("_score") or 0)
+                    if "keyword" not in entry["modes"]:
+                        entry["modes"].append("keyword")
+                rankings.append(kw_hits)
         if payload.mode in ("semantic", "hybrid"):
             model = embedding_model()
             query = (
@@ -304,7 +403,16 @@ def execute_search(
                     },
                 },
             )
-            rankings.append(semantic["hits"]["hits"])
+            sem_hits = semantic["hits"]["hits"]
+            for hit in sem_hits:
+                entry = provenance.setdefault(
+                    hit["_id"],
+                    {"keyword_score": None, "semantic_score": None, "modes": []},
+                )
+                entry["semantic_score"] = float(hit.get("_score") or 0)
+                if "semantic" not in entry["modes"]:
+                    entry["modes"].append("semantic")
+            rankings.append(sem_hits)
     except NotFoundError:
         rankings = []
     except OpenSearchException as exc:
@@ -360,11 +468,15 @@ def execute_search(
                     score=score,
                     chunks=[],
                 )
+            prov = provenance.get(hit.get("_id"), {})
             grouped[key].chunks.append(
                 MatchingChunk(
                     chunk_id=source["chunk_id"],
                     snippet=snippet(source["text"], payload.query),
                     full_text=source["text"] if include_full_text else None,
+                    keyword_score=prov.get("keyword_score"),
+                    semantic_score=prov.get("semantic_score"),
+                    matched_modes=list(prov.get("modes") or []) or None,
                     score=score,
                     page_start=source.get("page_start"),
                     page_end=source.get("page_end"),

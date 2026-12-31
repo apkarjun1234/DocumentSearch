@@ -343,3 +343,44 @@ For each phase, add the date, environment and versions, checks run, results, and
 - Root cause: a standalone `opensearch1` container with the security plugin/TLS enabled and no mounted volume was listening on port `9200` (returning empty replies on HTTP and `401 Unauthorized` on HTTPS), while `.env` and an uncommitted change in `backend/app/config.py` pointed `OPENSEARCH_URL` to `https://127.0.0.1:9200`. FastAPI's unauthenticated `OpenSearch` client failed TLS verification (`CERTIFICATE_VERIFY_FAILED`), causing `/api/v1/health` to return `503` with `opensearch: false` and both Search and AI Chat retrieval to fail with `503 search_unavailable`.
 - Fix: reverted `opensearch_url` in `backend/app/config.py` and `OPENSEARCH_URL` in `.env` to `http://127.0.0.1:9200`; stopped (without deleting) `opensearch1`; started the project Compose service (`docker compose up -d --wait`), restoring the `document-search_opensearch-data` volume (`document-search-chunks-v1` green with 49 chunks); restarted FastAPI on `127.0.0.1:8000`.
 - Verification: `ruff check app/config.py` passed; OpenSearch cluster reported `green`; `/api/v1/health` (and Vite proxy at `127.0.0.1:5173/api/v1/health`) returned `200` with `postgres: true`, `opensearch: true`, `embedding_model: "ready"`, and `rerank_model: "disabled"`; keyword search (`record_history: false`) returned 3 documents (`239.97 ms`); hybrid search (`record_history: false`) returned 7 documents (`leave_policy.pdf`, `search_documents.html`, `01_Apex_Global_HR_and_Leave_Policy_2026.pdf`); AI Chat SSE RAG emitted `retrieval` in `hybrid` mode with 4 cited sources and the temporary conversation was deleted. Note: a leftover unrelated/uninspectable listener remains on `0.0.0.0:8000` (PID 21240, absent from `tasklist`), while the restarted FastAPI serves `127.0.0.1:8000`.
+# AI chat attribution work in progress
+
+- Reviewed the interrupted chat retrieval and attribution changes. Independent
+  questions no longer inherit history solely because they begin with “why”,
+  “when”, or “how much”; candidate sources are not shown as attributed during
+  streaming. Preserve search result order when selecting context.
+- Attribution is an estimate based on cited claim length and lexical overlap,
+  with minimum overlap and numeric consistency requirements. It cannot prove
+  entailment and may decline valid paraphrases. The additive migration restores
+  indexes dropped by the preceding migration, including on existing databases.
+- Verification: frontend ESLint, TypeScript/Vite production build, and Vitest
+  passed (3 tests). The build reports a large bundle warning. Backend pytest and
+  Ruff could not run: the existing virtual environment references an inaccessible
+  Microsoft Store Python installation; a separate Python interpreter also cannot
+  read or execute some existing virtual-environment packages due to access denied.
+  Database migrations, live OpenSearch/Ollama integration and source accuracy
+  against a live corpus remain unverified. Do not mark this work complete until
+  those checks and the backend test suite pass.
+- Follow-up: Ollama can omit inline citations; previously this discarded every
+  uncited claim. Uncited claims now receive estimated attribution only for a
+  strong sentence-level lexical match with consistent numbers and negation and
+  no near-tied match in another document. This is not an entailment guarantee.
+  Focused standalone smoke checks passed for uncited matches, normalization,
+  numeric and negation conflicts, ambiguity, and wrong citations. Frontend lint
+  and production build passed. A live hybrid search returned leave-policy files
+  among other candidates. End-to-end chat using the changed backend and the
+  backend pytest suite remain unverified; old messages lack discarded candidates.
+- Inventory and partial-attribution follow-up: ordinary content questions skip
+  obvious multi-row file inventories, and filename matches in inventory text
+  are not accepted as proof of a named file's contents. Matching checks each
+  passage for compatible numbers and negation. Partially matched answers use
+  status `partial`; the UI explains that some claims lack links and labels
+  unresolved citations. Existing stored messages cannot recover discarded
+  retrieval candidates. In an isolated Python environment, 95 backend tests
+  passed; chat backend Ruff, frontend lint, production build, and 3 frontend
+  tests passed. The isolated dependencies are not the project lockfile, and
+  a live regenerated chat response with these changes remains unverified.
+- Source contribution indicators now use circular progress rings with the
+  percentage inside. Frontend ESLint and the production build passed; the
+  existing large-bundle warning remains.
+- Reduced contribution rings from 48 to 36 pixels; frontend ESLint passed.
