@@ -426,3 +426,59 @@ For each phase, add the date, environment and versions, checks run, results, and
 - Chat search failures now display a readable message in new and previously
   saved responses. Verified 14 chat backend tests, backend Ruff, frontend lint,
   production build, and 11 frontend tests. The existing bundle warning remains.
+- Broad policy-listing questions now query current Ready-document filenames and
+  label matches as unverified candidates; they do not invent passage sources or
+  percentages. PDF-style inventory excerpts are filtered from ordinary RAG
+  context. Verified the reported question against local PostgreSQL, 103 backend
+  tests in the isolated environment, chat route Ruff, frontend lint, build, and
+  11 frontend tests. Filename matches are incomplete and do not classify content;
+  content-grounding remains heuristic, and live chat after backend reload is
+  still unverified. Existing saved answers are unchanged.
+- Investigated a leave answer whose first claims match a separate leave-policy
+  file. Current retrieval included a saved search-results page copying those
+  passages, creating ambiguous attribution. Recognizable search UI exports are
+  now excluded from ordinary RAG context but remain available for explicit
+  search-report questions. Re-evaluating the saved answer against current index
+  passages matched both policy files; historical candidate context was not
+  stored, so its original model inputs cannot be proven. Chat route Ruff and
+  104 backend tests passed in the isolated environment. Attribution remains an
+  estimate and live regeneration after backend reload remains unverified.
+- Fixed attribution of citations placed at the beginning of a sentence and of
+  cited claims combining two adjacent source sentences. A replay of the
+  reported answer against current indexed passages matched both relevant policy
+  documents; some claims remain unverified. The original discarded candidates
+  cannot be recovered from saved history. Backend Ruff and 106 tests passed in
+  the isolated environment; live generation after reload remains unverified.
+- Replaced the visible chat model identifier with AI Chat status labels, without
+  changing model configuration. Frontend lint and production build passed.
+- Audit Activity table now fits desktop widths and uses a bounded, keyboard
+  accessible scroll area with a sticky header; small screens retain horizontal
+  scrolling. Frontend lint, production build, and 11 frontend tests passed.
+- Chat now buffers model text while streaming progress, and replaces responses
+  with an insufficient-evidence message when claim matching is unavailable or
+  partial. Cancelled and failed drafts are not persisted as answers; earlier
+  unverified responses remain available behind an explicit warning and are
+  omitted from future model context. Coverage is heuristic and cannot prove
+  factual correctness. Backend Ruff and 109 tests, frontend lint, production
+  build, and 14 frontend tests passed. Verification
+  used an isolated Python environment; live generation after reload remains
+  unverified.
+- For unverified generated answers, chat can now show matching verbatim source
+  excerpts instead of returning no useful information. Direct query-term matches
+  are required; percentages describe the share of displayed excerpt characters,
+  not model contribution. A read-only check against the current `Textiles` index
+  selected the GreenThread report and confirmed its excerpt is exact. Backend
+  Ruff and 110 tests, frontend lint, production build, and 15 tests passed; live
+  generated chat after backend reload remains unverified.
+- Partially matched answers now retain independently supported claims as one
+  response, omit unmatched claims, and show an omission notice; direct excerpts
+  remain the fallback when no complete claim matches. A live local model check
+  using current leave-policy passages returned a filtered answer with both
+  policy files; lexical evidence checks remain estimates. Backend Ruff and 111
+  tests, frontend lint, build, and 16 tests passed in the isolated environment.
+- Extractive fallback now combines complete, verbatim document sentences into one
+  concise response, rather than showing separate truncated source blocks. It
+  labels the text as quoted and keeps excerpt-share percentages separate from
+  model attribution. The live `Textiles` index produced complete sentences from
+  the GreenThread report. Backend Ruff and 112 tests, frontend lint, build, and
+  16 frontend tests passed; live chat after backend reload remains unverified.

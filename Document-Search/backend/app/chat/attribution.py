@@ -33,7 +33,13 @@ from app.search.routes import extract_content_terms
 
 _CITATION_RE = re.compile(r"\[S(\d+)\]")
 _MARKDOWN_NOISE_RE = re.compile(r"[`*_>#~]+")
-_CLAIM_SPLIT_RE = re.compile(r"(?:\n+|(?<=[.!?])\s+(?=[A-Z0-9\"'(•\-]))")
+_CLAIM_SPLIT_RE = re.compile(
+    r"(?:\n+|(?<=[.!?])\s+(?=[A-Z0-9\"'(•\-])|"
+    r"(?<=[.!?])\s+(?=\[S\d+\]\s+"
+    r"(?:states?|says?|specifies|mentions?|provides?|shows?|reports?|"
+    r"describes?|indicates?|and\s+\[S\d+\])))",
+    re.IGNORECASE,
+)
 _CODE_BLOCK_RE = re.compile(r"```.*?```", re.DOTALL)
 _NUMERIC_TOKEN_RE = re.compile(r"\b\d+(?:[.,]\d+)?%?\b")
 _NEGATION_RE = re.compile(
@@ -92,6 +98,25 @@ def _extract_claims(answer_text: str) -> list[str]:
     return claims
 
 
+def _evidence_windows(excerpt: str) -> list[str]:
+    """Include adjacent sentences when one claim summarizes both."""
+    passages = _extract_claims(excerpt)
+    return passages + [
+        f"{first} {second}" for first, second in zip(passages, passages[1:])
+    ]
+
+
+def extract_passage_sentences(excerpt: str) -> list[str]:
+    """Return complete sentence-like substrings without adding or rewriting facts."""
+    return [
+        sentence
+        for sentence in _extract_claims(excerpt)
+        if sentence in excerpt
+        and re.search(r"[.!?][\"')\]]*$", sentence)
+        and len(re.findall(r"\w+", sentence)) >= 5
+    ]
+
+
 def _largest_remainder_percentages(
     weights: dict[str, float], decimals: int = 1
 ) -> dict[str, float]:
@@ -126,6 +151,34 @@ def _document_key(source: dict) -> str:
     if doc_id is not None:
         return str(doc_id)
     return f"name:{source.get('document_name', '')}"
+
+
+def extractive_attribution(sources: list[dict]) -> dict:
+    """Describe shares of directly displayed excerpt text, not model influence.
+
+    Callers provide at most one excerpt for each document.
+    """
+    weights = {
+        str(source["source_identifier"]): float(
+            source.get("_quoted_characters", len(source["source_excerpt"]))
+        )
+        for source in sources
+        if source.get("source_identifier") and source.get("source_excerpt")
+    }
+    shares = _largest_remainder_percentages(weights)
+    selected = []
+    for source in sources:
+        identifier = str(source.get("source_identifier", ""))
+        if identifier in shares:
+            result = {**source, "contribution_percentage": shares[identifier]}
+            result.pop("_quoted_characters", None)
+            selected.append(result)
+    return {
+        "attribution_status": "extractive",
+        "total_contribution": 100.0 if selected else None,
+        "used_sources": selected,
+        "document_sources": group_document_sources(selected),
+    }
 
 
 def compute_evidence_attribution(answer_text: str, sources: list[dict]) -> dict:
@@ -214,7 +267,7 @@ def compute_evidence_attribution(answer_text: str, sources: list[dict]) -> dict:
         if not cited_ids:
             continue
         per_citation_base = claim_weight / len(cited_ids)
-        claim_matched = False
+        matched_citations = 0
 
         for sid in cited_ids:
             source = by_identifier[sid]
@@ -222,7 +275,7 @@ def compute_evidence_attribution(answer_text: str, sources: list[dict]) -> dict:
             if _INVENTORY_RE.search(excerpt) and _FILENAME_RE.search(claim_text):
                 continue
             claim_numbers = set(_NUMERIC_TOKEN_RE.findall(claim_text))
-            for passage in _extract_claims(excerpt):
+            for passage in _evidence_windows(excerpt):
                 passage_tokens = _evidence_tokens(passage)
                 if len(claim_tokens & passage_tokens) < 2 or not claim_tokens:
                     continue
@@ -236,9 +289,9 @@ def compute_evidence_attribution(answer_text: str, sources: list[dict]) -> dict:
                 ):
                     continue
                 chunk_weights[sid] += per_citation_base * overlap
-                claim_matched = True
+                matched_citations += 1
                 break
-        if claim_matched:
+        if matched_citations == len(cited_ids):
             matched_claims += 1
 
     if not chunk_weights:
@@ -277,6 +330,31 @@ def compute_evidence_attribution(answer_text: str, sources: list[dict]) -> dict:
         "document_contributions": doc_pcts,
         "document_sources": document_sources,
     }
+
+
+def supported_claim_answer(
+    answer_text: str, sources: list[dict]
+) -> tuple[str, dict] | None:
+    """Keep only complete claims that independently pass the evidence matcher."""
+    supported = []
+    for claim in _extract_claims(answer_text):
+        if (
+            compute_evidence_attribution(claim, sources)["attribution_status"]
+            == "available"
+        ):
+            supported.append(claim)
+    if not supported:
+        return None
+    content = (
+        supported[0]
+        if len(supported) == 1
+        else "\n\n".join(f"- {claim}" for claim in supported)
+    )
+    attribution = compute_evidence_attribution(content, sources)
+    if attribution["attribution_status"] != "available":
+        return None
+    attribution["attribution_status"] = "filtered"
+    return content, attribution
 
 
 def group_document_sources(

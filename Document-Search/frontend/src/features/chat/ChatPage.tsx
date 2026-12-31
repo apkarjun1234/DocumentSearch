@@ -356,7 +356,8 @@ export function ChatPage() {
           const elapsedSec = Math.max(1, Math.round(Number(payload.elapsed_ms ?? 0) / 1000))
           const hiddenTokens = Number(payload.hidden_tokens ?? 0)
           if (stage === 'thinking') setStreamStage(hiddenTokens > 0 ? `Drafting answer… (${elapsedSec}s)` : `Analyzing passages… (${elapsedSec}s)`)
-          else if (stage === 'writing') setStreamStage('Writing answer…')
+          else if (stage === 'writing') setStreamStage('Drafting answer…')
+          else if (stage === 'validating') setStreamStage('Checking document evidence…')
           else setStreamStage(`Preparing answer… (${elapsedSec}s)`)
         } else if (packet.event === 'delta') {
           setStreamStage('Writing answer…')
@@ -773,14 +774,13 @@ export function ChatPage() {
           display="block"
           noWrap
           sx={{
-            fontFamily: 'var(--docuvault-mono, ui-monospace, Consolas, monospace)',
             fontSize: '0.74rem',
             fontWeight: 600,
             color: 'text.primary',
             lineHeight: 1.3,
           }}
         >
-          {status?.model ?? 'Local AI model'}
+          AI Chat
         </Typography>
         <Typography variant="caption" display="block" noWrap sx={{ fontSize: '0.7rem', color: 'text.secondary', lineHeight: 1.3 }}>
           {modelStatus.label}
@@ -849,7 +849,7 @@ export function ChatPage() {
             </IconButton>
           </Tooltip>
           <Box sx={{ flex: 1 }} />
-          <Tooltip title={`${status?.model ?? 'Local AI model'} · ${modelStatus.label}`} placement="right">
+          <Tooltip title={modelStatus.label} placement="right">
             <Box
               className={modelStatus.pulse ? 'chat-status-dot-pulse' : undefined}
               sx={{
@@ -946,13 +946,12 @@ export function ChatPage() {
               variant="caption"
               noWrap
               sx={{
-                fontFamily: 'var(--docuvault-mono, ui-monospace, Consolas, monospace)',
                 fontSize: '0.7rem',
                 fontWeight: 600,
                 color: 'text.secondary',
               }}
             >
-              {status?.model ?? 'Local model'}
+              {modelStatus.label}
             </Typography>
           </Box>
 
@@ -1348,7 +1347,7 @@ export function ChatPage() {
   </Box>
 }
 
-function MessageBlock({
+export function MessageBlock({
   message,
   isLatest,
   streamStage,
@@ -1373,6 +1372,7 @@ function MessageBlock({
   const [highlightedSource, setHighlightedSource] = useState<string | null>(null)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const [copied, setCopied] = useState(false)
+  const [showUnverified, setShowUnverified] = useState(false)
   const highlightTimer = useRef<number | null>(null)
   const copyTimer = useRef<number | null>(null)
   const sourceById = useMemo(() => new Map(message.sources.map((source) => [source.source_identifier, source])), [message.sources])
@@ -1381,8 +1381,16 @@ function MessageBlock({
     [message.document_sources, message.sources],
   )
   const hasAttribution =
-    (message.attribution_status === 'available' || message.attribution_status === 'partial') &&
+    (message.attribution_status === 'available' || message.attribution_status === 'partial' || message.attribution_status === 'filtered' || message.attribution_status === 'extractive') &&
     documentSources.some((doc) => typeof doc.contribution_percentage === 'number')
+  const unverifiedHistory = assistant && message.status === 'completed' &&
+    (message.attribution_status == null || message.attribution_status === 'partial' || message.attribution_status === 'unavailable') &&
+    Boolean(message.content) &&
+    !message.content.startsWith('Hello! Ask me a question about the documents in your DocuVault library.') &&
+    !message.content.startsWith("You're welcome. Let me know if you have another question about your documents.") &&
+    !message.content.startsWith("I couldn't verify an answer from the available document passages.") &&
+    !message.content.startsWith('I could not find enough information in the available documents')
+  const hideUnverified = unverifiedHistory && !showUnverified
 
   useEffect(() => {
     if (!waitingForText) { setElapsedSeconds(0); return }
@@ -1614,7 +1622,11 @@ function MessageBlock({
           </Typography>
         </Stack>
 
-        {message.content ? (
+        {unverifiedHistory && <Alert severity="warning" sx={{ mb: 1.25 }} action={<Button color="inherit" size="small" onClick={() => setShowUnverified(value => !value)}>{showUnverified ? 'Hide' : 'Show response'}</Button>}>
+          This earlier response could not be fully checked against document passages. Treat it as unverified.
+        </Alert>}
+
+        {message.content && !hideUnverified ? (
           <Box
             className={isStreamingText ? 'chat-streaming-caret' : undefined}
             sx={{
@@ -1684,12 +1696,12 @@ function MessageBlock({
 
         {message.status === 'cancelled' && (
           <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.85, fontStyle: 'italic' }}>
-            Generation stopped. The partial response was saved.
+            {message.content ? 'Generation stopped. The partial response was saved.' : 'Generation stopped before the answer was checked.'}
           </Typography>
         )}
 
         {/* Sources Section — grouped by unique document, hidden while generating, collapsed by default */}
-        {showSources && (
+        {showSources && !hideUnverified && (
           <Box sx={{ mt: 1.5 }}>
             <Stack direction="row" alignItems="center" spacing={1.25} flexWrap="wrap" useFlexGap>
               <Button
@@ -1720,7 +1732,7 @@ function MessageBlock({
               </Button>
               <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.72rem' }}>
                 {hasAttribution && typeof message.total_contribution === 'number'
-                  ? `Shares of matched evidence${message.attribution_status === 'partial' ? ' · some claims unverified' : ''}`
+                  ? message.attribution_status === 'extractive' ? 'Shares of displayed excerpt text' : `Shares of matched evidence${message.attribution_status === 'partial' ? ' · some claims unverified' : ''}`
                   : 'Attribution unavailable'}
               </Typography>
             </Stack>
@@ -1915,16 +1927,31 @@ function MessageBlock({
 
               <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.85, fontSize: '0.71rem' }}>
                 {hasAttribution && typeof message.total_contribution === 'number'
-                  ? `Estimated shares of matched evidence. ${message.attribution_status === 'partial' ? 'Some answer claims could not be linked to a source.' : 'Matching does not verify every claim.'}`
+                  ? message.attribution_status === 'extractive' ? 'Percentages show the share of quoted text from each document, not model contribution.' : `Estimated shares of matched evidence. ${message.attribution_status === 'partial' ? 'Some answer claims could not be linked to a source.' : 'Matching does not verify every claim.'}`
                   : 'Source attribution unavailable for this response.'}
               </Typography>
             </Collapse>
           </Box>
         )}
 
-        {showNoAttributionNote && (
+        {showNoAttributionNote && !hideUnverified && (
           <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1, fontSize: '0.72rem' }}>
             Source attribution unavailable — no reliable link to a supporting passage was found.
+          </Typography>
+        )}
+        {assistant && message.status === 'completed' && message.attribution_status === 'filtered' && (
+          <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1, fontSize: '0.72rem' }}>
+            Some generated details were omitted because they could not be matched to a source. Evidence matching is an estimate.
+          </Typography>
+        )}
+        {assistant && message.status === 'completed' && message.attribution_status === 'extractive' && (
+          <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1, fontSize: '0.72rem' }}>
+            These sentences are quoted from document passages, not an AI-generated summary.
+          </Typography>
+        )}
+        {assistant && message.status === 'completed' && message.attribution_status === 'not_applicable' && (
+          <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1, fontSize: '0.72rem' }}>
+            Based on current library filenames; no document passages were used.
           </Typography>
         )}
 
@@ -1932,14 +1959,17 @@ function MessageBlock({
         {message.status !== 'generating' && (
           <Stack direction="row" alignItems="center" spacing={0.25} className="chat-message-actions" sx={{ mt: 0.85, ml: -0.5 }}>
             <Tooltip title={copied ? 'Copied' : 'Copy message'}>
+              <span>
               <IconButton
                 size="small"
                 aria-label="Copy message"
+                disabled={hideUnverified || !message.content}
                 onClick={handleCopy}
                 sx={{ width: 28, height: 28, borderRadius: 1.25, color: copied ? 'success.main' : 'text.secondary' }}
               >
                 <ActionGlyph name={copied ? 'check' : 'copy'} size={15} />
               </IconButton>
+              </span>
             </Tooltip>
             {isLatest && message.status === 'failed' && (
               <Tooltip title="Retry response">

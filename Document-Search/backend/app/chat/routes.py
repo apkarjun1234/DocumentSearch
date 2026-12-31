@@ -13,14 +13,21 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from sqlalchemy import Engine, delete, func, select, update
+from sqlalchemy import Engine, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.audit.service import record_event
-from app.chat.attribution import compute_evidence_attribution, group_document_sources
+from app.chat.attribution import (
+    compute_evidence_attribution,
+    extract_passage_sentences,
+    extractive_attribution,
+    group_document_sources,
+    supported_claim_answer,
+)
 from app.chat.model import ChatConversation, ChatMessage, ChatMessageSource
 from app.documents.http import DocumentRoute, error
+from app.documents.model import Document
 from app.documents.routes import contains_pattern
 from app.search.routes import (
     SearchRequest,
@@ -31,6 +38,10 @@ from app.search.routes import (
 
 router = APIRouter(prefix="/api/v1/chat", tags=["AI chat"], route_class=DocumentRoute)
 logger = logging.getLogger(__name__)
+INSUFFICIENT_EVIDENCE = (
+    "I couldn't verify an answer from the available document passages. "
+    "Try a more specific question or check the original documents."
+)
 
 
 class ConversationCreate(BaseModel):
@@ -253,6 +264,93 @@ def simple_greeting(question: str) -> str | None:
             "your documents."
         )
     return None
+
+
+def is_policy_listing_question(question: str) -> bool:
+    """Recognize broad library-listing requests, not questions about a topic."""
+    text = question.casefold()
+    if not re.search(r"\b(?:policy|policies)\b", text):
+        return False
+    if not re.search(
+        r"\b(?:list|show|which|find|avail\w*|exist\w*|have)\b|\bwhat\s+are\b", text
+    ):
+        return False
+    terms = extract_content_terms(text, strip_rag_filler=True)
+    allowed = {
+        "policy",
+        "policies",
+        "availabele",
+        "availble",
+        "availability",
+        "current",
+        "currently",
+        "existing",
+        "exist",
+        "exists",
+        "names",
+        "name",
+        "there",
+    }
+    return all(term in allowed for term in terms)
+
+
+def policy_filename_answer(engine: Engine) -> str:
+    """List current Ready filenames as candidates, without asserting their contents."""
+    with Session(engine) as session:
+        names = session.scalars(
+            select(Document.name)
+            .where(
+                Document.status == "ready",
+                or_(Document.name.ilike("%policy%"), Document.name.ilike("%policies%")),
+            )
+            .order_by(func.lower(Document.name), Document.id)
+            .limit(51)
+        ).all()
+    if not names:
+        return (
+            "I couldn't find any Ready documents with 'policy' or 'policies' "
+            "in their filenames. Other policy documents may use different names."
+        )
+
+    def safe_name(name: str) -> str:
+        return re.sub(r"([\\`*_{}\[\]()<>#!|])", r"\\\1", " ".join(name.split()))
+
+    listing = "\n".join(f"- {safe_name(name)}" for name in names[:50])
+    more = "\n\nShowing the first 50 matching files." if len(names) > 50 else ""
+    return (
+        "These Ready files have 'policy' or 'policies' in their filenames:\n\n"
+        f"{listing}{more}\n\n"
+        "These are filename matches, not verified policy classifications. "
+        "Other policies may have different names; ask about a specific file "
+        "to search its contents."
+    )
+
+
+def is_inventory_excerpt(text: str) -> bool:
+    rows = len(re.findall(r"\b(?:document|file) name\s*:", text, re.I))
+    filenames = set(
+        re.findall(r"\b[\w.-]+\.(?:pdf|docx?|xlsx?|csv|txt|md|pptx?)\b", text, re.I)
+    )
+    metadata = re.search(
+        r"\b(?:date created|file size|relative path|status)\s*[:=]", text, re.I
+    )
+    return rows >= 2 or (len(filenames) >= 2 and bool(metadata))
+
+
+def is_search_export_excerpt(text: str) -> bool:
+    """Identify saved search-result UI excerpts that copy document passages."""
+    markers = (
+        r"\bmatched passage",
+        r"\bmatching passages?\b",
+        r"\bpreview passage\b",
+        r"\b(?:hybrid|keyword|semantic) match\b",
+        r"\b\d+ documents? found\b",
+    )
+    filename = re.search(r"\b[\w.-]+\.(?:pdf|docx?|xlsx?|csv|txt|md|pptx?)", text, re.I)
+    return (
+        bool(filename)
+        and sum(bool(re.search(pattern, text, re.I)) for pattern in markers) >= 2
+    )
 
 
 def sse(event: str, payload: dict) -> str:
@@ -484,6 +582,16 @@ def list_messages(
         }
 
 
+def safe_history_rows(rows) -> list[dict]:
+    """Do not pass unverified earlier assistant answers back as context."""
+    return [
+        {"role": row.role, "content": row.content}
+        for row in rows
+        if row.role != "assistant"
+        or row.attribution_status in {"available", "filtered", "not_applicable"}
+    ]
+
+
 def recent_history(session: Session, conversation_id: UUID, limit: int) -> list[dict]:
     rows = session.scalars(
         select(ChatMessage)
@@ -495,7 +603,7 @@ def recent_history(session: Session, conversation_id: UUID, limit: int) -> list[
         .limit(limit)
     ).all()
     rows.reverse()
-    return [{"role": row.role, "content": row.content} for row in rows]
+    return safe_history_rows(rows)
 
 
 def _execute_rag_search(payload: SearchRequest, request: Request):
@@ -541,16 +649,16 @@ def _source_context(
         doc_chunks: list[tuple] = []
         for chunk in result.chunks:
             chunk_text = getattr(chunk, "full_text", None) or chunk.snippet
-            inventory_rows = len(
-                re.findall(r"\b(?:document|file) name\s*:", chunk_text, re.I)
-            )
             wants_inventory = re.search(
                 r"\b(?:inventory|catalog|file size|date created|creation date|"
-                r"upload date|uploaded|file metadata)\b",
+                r"upload date|uploaded|file metadata|search results|"
+                r"search history|search export)\b",
                 query,
                 re.I,
             )
-            if inventory_rows >= 2 and not wants_inventory:
+            if (
+                is_inventory_excerpt(chunk_text) or is_search_export_excerpt(chunk_text)
+            ) and not wants_inventory:
                 continue
             if not _chunk_is_relevant_for_rag(chunk, query_terms, result.title):
                 continue
@@ -590,6 +698,72 @@ def _source_context(
             f"[{identifier}] {result.title} ({result.format}{locator})\n{excerpt}"
         )
     return sources, context
+
+
+def extractive_fallback(question: str, sources: list[dict]) -> tuple[str, dict] | None:
+    """Combine complete verbatim source sentences without model-generated claims."""
+    terms = extract_content_terms(question, strip_rag_filler=True)
+    if not terms:
+        return None
+    selected = []
+    displayed = []
+    seen_documents = set()
+    seen_sentences: set[str] = set()
+    for source in sources:
+        doc_key = str(source.get("document_id") or source.get("document_name"))
+        if doc_key in seen_documents:
+            continue
+        text = str(source.get("source_excerpt") or "")
+        matches = [
+            match
+            for term in terms
+            if (match := re.search(rf"(?<![\w]){re.escape(term)}(?![\w])", text, re.I))
+        ]
+        if len(matches) < minimum_content_matches(len(terms)):
+            continue
+        sentences = []
+        for sentence in extract_passage_sentences(text):
+            if len(sentence) > 500 or sentence.casefold() in seen_sentences:
+                continue
+            if len(terms) > 1:
+                sentence_matches = sum(
+                    bool(
+                        re.search(
+                            rf"(?<![\w]){re.escape(term)}(?![\w])", sentence, re.I
+                        )
+                    )
+                    for term in terms
+                )
+                if sentence_matches < minimum_content_matches(len(terms)):
+                    continue
+            sentences.append(sentence)
+            seen_sentences.add(sentence.casefold())
+            if len(sentences) == 3 or len(displayed) + len(sentences) == 6:
+                break
+        if not sentences:
+            continue
+        seen_documents.add(doc_key)
+        selected.append(
+            {
+                **source,
+                "_quoted_characters": sum(len(sentence) for sentence in sentences),
+            }
+        )
+        displayed.extend(
+            (sentence, source["source_identifier"]) for sentence in sentences
+        )
+        if len(selected) == 3 or len(displayed) >= 6:
+            break
+    if not selected:
+        return None
+
+    def escape(text: str) -> str:
+        return re.sub(r"([\\`*_{}\[\]()<>#!|])", r"\\\1", text)
+
+    content = "Relevant sentences from your documents:\n\n" + "\n\n".join(
+        f"- {escape(sentence)} [{identifier}]" for sentence, identifier in displayed
+    )
+    return content, extractive_attribution(selected)
 
 
 def calculate_source_contributions(answer_text: str, sources: list[dict]) -> dict:
@@ -757,7 +931,7 @@ async def start_generation(
                     )
                     .order_by(ChatMessage.created_at, ChatMessage.id)
                 ).all()
-                history = [{"role": row.role, "content": row.content} for row in rows]
+                history = safe_history_rows(rows)
             assistant_created_at = datetime.now(UTC)
             user_created_at = user.created_at
             if user_created_at.tzinfo is None:
@@ -839,6 +1013,37 @@ async def start_generation(
                     {
                         "message_id": str(assistant_id),
                         "content": content,
+                        "execution_time_ms": int(
+                            (time.perf_counter() - started) * 1000
+                        ),
+                    },
+                )
+                return
+            if is_policy_listing_question(question):
+                content = await await_or_stop(
+                    asyncio.to_thread(policy_filename_answer, request.app.state.engine),
+                    cancel_event,
+                )
+                persist_terminal_message(
+                    request,
+                    message_id=assistant_id,
+                    conversation_id=conversation_id,
+                    content=content,
+                    status_value="completed",
+                    model=settings.ollama_model,
+                    started=started,
+                    sources=[],
+                    attribution_status="not_applicable",
+                )
+                yield sse(
+                    "completed",
+                    {
+                        "message_id": str(assistant_id),
+                        "content": content,
+                        "sources": [],
+                        "document_sources": [],
+                        "total_contribution": None,
+                        "attribution_status": "not_applicable",
                         "execution_time_ms": int(
                             (time.perf_counter() - started) * 1000
                         ),
@@ -928,6 +1133,7 @@ async def start_generation(
                 valid = {f"[S{index + 1}]" for index in range(len(sources))}
                 pending = ""
                 progress_state = {"stage": "preparing", "hidden_tokens": 0}
+                last_progress = time.monotonic()
 
                 def on_progress(stage: str, hidden_tokens: int) -> None:
                     progress_state["stage"] = stage
@@ -972,6 +1178,7 @@ async def start_generation(
                                         ],
                                     },
                                 )
+                                last_progress = time.monotonic()
                         finally:
                             if not stopped.done():
                                 stopped.cancel()
@@ -987,7 +1194,17 @@ async def start_generation(
                         safe, pending = filter_citation_fragment(pending + token, valid)
                         if safe:
                             content += safe
-                            yield sse("delta", {"text": safe})
+                        if time.monotonic() - last_progress >= 2:
+                            yield sse(
+                                "progress",
+                                {
+                                    "stage": "writing",
+                                    "elapsed_ms": int(
+                                        (time.perf_counter() - started) * 1000
+                                    ),
+                                },
+                            )
+                            last_progress = time.monotonic()
                 finally:
                     try:
                         await stream.aclose()
@@ -999,18 +1216,33 @@ async def start_generation(
                 safe += pending
                 if safe:
                     content += safe
-                    yield sse("delta", {"text": safe})
                 if not content.strip():
                     raise RuntimeError("The local AI model returned an empty response.")
 
             if cancel_event.is_set():
                 raise GenerationStopped
 
+            if sources:
+                yield sse("progress", {"stage": "validating"})
+            if cancel_event.is_set():
+                raise GenerationStopped
             attribution = compute_evidence_attribution(content, sources)
+            if sources and attribution["attribution_status"] != "available":
+                fallback = supported_claim_answer(content, sources)
+                if fallback is None:
+                    fallback = extractive_fallback(question, sources)
+                if fallback is None:
+                    content = INSUFFICIENT_EVIDENCE
+                    attribution = compute_evidence_attribution("", [])
+                else:
+                    content, attribution = fallback
             used_sources = attribution["used_sources"]
             doc_sources = attribution["document_sources"]
             total_contribution = attribution["total_contribution"]
             attribution_status = attribution["attribution_status"]
+
+            if sources:
+                yield sse("delta", {"text": content})
 
             persist_terminal_message(
                 request,
@@ -1037,7 +1269,8 @@ async def start_generation(
                 },
             )
         except GenerationStopped:
-            attribution = compute_evidence_attribution(content, sources)
+            content = ""
+            attribution = compute_evidence_attribution("", [])
             persist_terminal_message(
                 request,
                 message_id=assistant_id,
@@ -1063,13 +1296,14 @@ async def start_generation(
                 },
             )
         except asyncio.CancelledError:
-            attribution = compute_evidence_attribution(content, sources)
+            content = ""
+            attribution = compute_evidence_attribution("", [])
             try:
                 persist_terminal_message(
                     request,
                     message_id=assistant_id,
                     conversation_id=conversation_id,
-                    content=content,
+                    content="",
                     status_value="cancelled",
                     model=settings.ollama_model,
                     started=started,
@@ -1102,7 +1336,7 @@ async def start_generation(
                     request,
                     message_id=assistant_id,
                     conversation_id=conversation_id,
-                    content=content,
+                    content="",
                     status_value="failed",
                     model=settings.ollama_model,
                     started=started,

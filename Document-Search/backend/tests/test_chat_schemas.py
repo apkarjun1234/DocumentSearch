@@ -193,8 +193,7 @@ def test_chat_stream_persists_validated_sources_and_exact_stream_content(monkeyp
 
         async def stream(self, messages):
             assert "Annual leave allowance" in messages[0]["content"]
-            yield "The policy provides annual leave [S1]. "
-            yield "Unsupported citation [S9]."
+            yield "The policy provides annual leave [S1]."
 
     app.state.ollama = Provider()
     document_id = uuid4()
@@ -234,12 +233,162 @@ def test_chat_stream_persists_validated_sources_and_exact_stream_content(monkeyp
     assert response.status_code == 200
     assert retrieval_calls[0].record_history is False
     assert "event: completed" in response.text
-    assert assistant["content"] == (
-        "The policy provides annual leave [S1]. Unsupported citation ."
-    )
+    assert assistant["content"] == "The policy provides annual leave [S1]."
     assert assistant["sources"][0]["document_id"] == str(document_id)
     assert assistant["sources"][0]["chunk_id"] == chunk_id
     assert assistant["sources"][0]["page_number"] == 4
+    engine.dispose()
+
+
+def test_unsupported_and_partially_supported_answers_are_not_streamed(monkeypatch):
+    import asyncio
+
+    from app.chat.routes import INSUFFICIENT_EVIDENCE
+
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    app = FastAPI()
+    app.include_router(router)
+    app.state.engine = engine
+    app.state.settings = SimpleNamespace(
+        ai_chat_enabled=True,
+        ollama_model="local",
+        chat_history_max_messages=10,
+        chat_history_max_chars=4000,
+        rag_top_k=4,
+        rag_max_context_chars=8000,
+    )
+    app.state.chat_locks = {}
+    app.state.chat_generations = {}
+    app.state.chat_semaphore = asyncio.Semaphore(1)
+    outputs = iter(
+        [
+            "The glucose range is 70 to 99 [S1].",
+            "Employees receive 18 paid leave days [S1]. The glucose range is 70 to 99.",
+        ]
+    )
+
+    class Provider:
+        async def status(self):
+            return {"available": True, "model_available": True}
+
+        async def stream(self, _messages):
+            yield next(outputs)
+
+    app.state.ollama = Provider()
+
+    def search(_payload, _request):
+        return SimpleNamespace(
+            results=[
+                SimpleNamespace(
+                    document_id=uuid4(),
+                    title="leave.pdf",
+                    format="pdf",
+                    chunks=[
+                        SimpleNamespace(
+                            chunk_id="chunk-1",
+                            snippet="Employees receive 18 paid leave days.",
+                            score=0.03,
+                            page_start=1,
+                        )
+                    ],
+                )
+            ]
+        )
+
+    monkeypatch.setattr("app.chat.routes.execute_search", search)
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        cid = client.post("/api/v1/chat/conversations", json={}).json()["id"]
+        responses = [
+            client.post(
+                f"/api/v1/chat/conversations/{cid}/messages", json={"content": question}
+            )
+            for question in ("What is glucose?", "What about leave and glucose?")
+        ]
+        messages = client.get(f"/api/v1/chat/conversations/{cid}/messages").json()[
+            "items"
+        ]
+    assistants = [message for message in messages if message["role"] == "assistant"]
+    assert all("event: completed" in response.text for response in responses)
+    assert all("70 to 99" not in response.text for response in responses)
+    assert assistants[0]["content"] == INSUFFICIENT_EVIDENCE
+    assert assistants[0]["attribution_status"] == "unavailable"
+    assert assistants[0]["sources"] == []
+    assert assistants[1]["content"] == "Employees receive 18 paid leave days [S1]."
+    assert assistants[1]["attribution_status"] == "filtered"
+    assert len(assistants[1]["sources"]) == 1
+    engine.dispose()
+
+
+def test_relevant_passage_fallback_is_exact_and_persisted(monkeypatch):
+    import asyncio
+
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    app = FastAPI()
+    app.include_router(router)
+    app.state.engine = engine
+    app.state.settings = SimpleNamespace(
+        ai_chat_enabled=True,
+        ollama_model="local",
+        chat_history_max_messages=10,
+        chat_history_max_chars=4000,
+        rag_top_k=4,
+        rag_max_context_chars=8000,
+    )
+    app.state.chat_locks = {}
+    app.state.chat_generations = {}
+    app.state.chat_semaphore = asyncio.Semaphore(1)
+
+    class Provider:
+        async def status(self):
+            return {"available": True, "model_available": True}
+
+        async def stream(self, _messages):
+            yield "Textiles use a fictional number of 98765 liters [S1]."
+
+    app.state.ollama = Provider()
+    source_text = "GreenThread Textiles report. Water recovery was 96.4 percent."
+
+    def search(_payload, _request):
+        return SimpleNamespace(
+            results=[
+                SimpleNamespace(
+                    document_id=uuid4(),
+                    title="textiles.html",
+                    format="html",
+                    chunks=[
+                        SimpleNamespace(
+                            chunk_id="textiles-1",
+                            snippet=source_text,
+                            full_text=source_text,
+                            score=0.03,
+                            page_start=None,
+                        )
+                    ],
+                )
+            ]
+        )
+
+    monkeypatch.setattr("app.chat.routes.execute_search", search)
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        cid = client.post("/api/v1/chat/conversations", json={}).json()["id"]
+        response = client.post(
+            f"/api/v1/chat/conversations/{cid}/messages", json={"content": "Textiles"}
+        )
+        answer = client.get(f"/api/v1/chat/conversations/{cid}/messages").json()[
+            "items"
+        ][-1]
+    assert "98765" not in response.text
+    assert "Relevant sentences from your documents" in answer["content"]
+    assert "Water recovery was 96.4 percent." in answer["content"]
+    assert answer["attribution_status"] == "extractive"
+    assert answer["sources"][0]["source_excerpt"] == source_text
+    assert answer["document_sources"][0]["contribution_percentage"] == 100.0
     engine.dispose()
 
 
@@ -288,6 +437,34 @@ def test_greetings_are_answered_without_retrieval():
     )
     assert simple_greeting("Thank you") is not None
     assert simple_greeting("How many leave days are available?") is None
+
+
+def test_history_omits_unverified_assistant_answers():
+    from app.chat.routes import safe_history_rows
+
+    rows = [
+        SimpleNamespace(role="user", content="Question", attribution_status=None),
+        SimpleNamespace(
+            role="assistant", content="Unsupported", attribution_status="unavailable"
+        ),
+        SimpleNamespace(
+            role="assistant", content="Partial", attribution_status="partial"
+        ),
+        SimpleNamespace(role="assistant", content="Legacy", attribution_status=None),
+        SimpleNamespace(
+            role="assistant", content="Supported", attribution_status="available"
+        ),
+        SimpleNamespace(
+            role="assistant",
+            content="Library listing",
+            attribution_status="not_applicable",
+        ),
+    ]
+    assert [row["content"] for row in safe_history_rows(rows)] == [
+        "Question",
+        "Supported",
+        "Library listing",
+    ]
 
 
 def test_retry_and_regenerate_reuse_user_turn_without_duplicate_messages(monkeypatch):
@@ -554,7 +731,7 @@ def test_stream_disconnect_persists_cancelled_response_without_cleanup_error(
         ) as response:
             assert response.status_code == 200
             for line in response.iter_lines():
-                if '"text": "Partial answer' in line:
+                if '"stage": "writing"' in line:
                     break
 
     assert closed.wait(timeout=3)
@@ -571,6 +748,7 @@ def test_stream_disconnect_persists_cancelled_response_without_cleanup_error(
             break
         time.sleep(0.02)
     assert status == "cancelled"
+    assert rows[-1].content == ""
     assert conversation_id not in app.state.chat_locks
     assert not any(
         "Chat response generation failed" in record.getMessage()

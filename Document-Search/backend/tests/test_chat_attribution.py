@@ -7,11 +7,18 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from app.chat.attribution import compute_evidence_attribution, group_document_sources
+from app.chat.attribution import (
+    compute_evidence_attribution,
+    group_document_sources,
+    supported_claim_answer,
+)
 from app.chat.model import ChatMessage, ChatMessageSource
 from app.chat.routes import (
     _source_context,
+    extractive_fallback,
     is_follow_up_question,
+    is_policy_listing_question,
+    policy_filename_answer,
     retrieval_query,
     router,
 )
@@ -412,6 +419,313 @@ def test_inventory_is_excluded_from_content_questions_but_available_for_inventor
         == []
     )
     assert len(_source_context(retrieval, settings, "Show the file inventory")[0]) == 1
+
+
+def test_pdf_inventory_is_excluded_from_normal_retrieval():
+    inventory = SimpleNamespace(
+        document_id=uuid4(),
+        title="export.pdf",
+        format="pdf",
+        chunks=[
+            SimpleNamespace(
+                chunk_id="export:1",
+                score=0.1,
+                page_start=1,
+                snippet=(
+                    "leave_policy.pdf, File Size = 1767 bytes. "
+                    "security_policy.docx, Status = Ready."
+                ),
+            )
+        ],
+    )
+    settings = SimpleNamespace(rag_top_k=3, rag_max_context_chars=4000)
+    assert (
+        _source_context(
+            SimpleNamespace(results=[inventory]), settings, "Summarize policies"
+        )[0]
+        == []
+    )
+    assert _source_context(
+        SimpleNamespace(results=[inventory]), settings, "Show file inventory"
+    )[0]
+
+
+def test_extractive_fallback_combines_complete_source_sentences():
+    source = _make_source(
+        "S1",
+        uuid4(),
+        "textiles.html",
+        "Textiles report\nWater recovery reached 96.4 percent in 2026. "
+        "The facility reduced groundwater extraction by 410 million liters. "
+        "This final sentence was cut",
+    )
+    result = extractive_fallback("Textiles", [source])
+    assert result is not None
+    content, attribution = result
+    assert "Water recovery reached 96.4 percent in 2026." in content
+    assert "facility reduced groundwater extraction" in content
+    assert "final sentence was cut" not in content
+    assert "couldn't verify" not in content and "textiles.html" not in content
+    assert attribution["attribution_status"] == "extractive"
+    assert attribution["document_sources"][0]["contribution_percentage"] == 100.0
+    assert extractive_fallback("normal glucose range", [source]) is None
+
+
+def test_copied_search_results_do_not_obscure_original_document_attribution():
+    from app.chat.routes import is_search_export_excerpt
+
+    assert is_search_export_excerpt(
+        "leave_policy.pdfPage 1 · Hybrid match\nMatched passage1.7 KB"
+    )
+    settings = SimpleNamespace(rag_top_k=4, rag_max_context_chars=8000)
+    leave = "Employees receive 18 paid leave days annually. Unused leave may be carried forward up to 5 days."
+    apex = "Employees accrue 1.75 days per completed month of service, totaling 21 days annually."
+    exported = (
+        "2 documents found. 3 matching passages. Preview passage. "
+        "leave_policy.pdf\n" + leave
+    )
+
+    def result(name, fmt, content, chunk):
+        return SimpleNamespace(
+            document_id=uuid4(),
+            title=name,
+            format=fmt,
+            chunks=[
+                SimpleNamespace(
+                    chunk_id=chunk,
+                    snippet=content,
+                    full_text=content,
+                    score=0.03,
+                    page_start=1,
+                    matched_modes=["semantic"],
+                )
+            ],
+        )
+
+    retrieval = SimpleNamespace(
+        results=[
+            result("leave_policy.pdf", "pdf", leave, "leave:1"),
+            result("apex_policy.pdf", "pdf", apex, "apex:1"),
+            result("search_documents.html", "html", exported, "export:1"),
+        ]
+    )
+    sources, _ = _source_context(retrieval, settings, "employees leave")
+    assert [source["document_name"] for source in sources] == [
+        "leave_policy.pdf",
+        "apex_policy.pdf",
+    ]
+    attribution = compute_evidence_attribution(
+        "Employees receive 18 paid leave days annually. "
+        "Unused leave may be carried forward up to 5 days. "
+        "Employees accrue 1.75 days per completed month of service, totaling 21 days annually.",
+        sources,
+    )
+    assert {source["document_name"] for source in attribution["document_sources"]} == {
+        "leave_policy.pdf",
+        "apex_policy.pdf",
+    }
+    assert (
+        sum(
+            source["contribution_percentage"]
+            for source in attribution["document_sources"]
+        )
+        == 100
+    )
+    assert (
+        _source_context(retrieval, settings, "show search results")[0][-1][
+            "document_name"
+        ]
+        == "search_documents.html"
+    )
+
+
+def test_leading_citations_and_combined_adjacent_evidence_are_attributed():
+    leave_id, apex_id = uuid4(), uuid4()
+    sources = [
+        _make_source(
+            "S1",
+            leave_id,
+            "leave_policy.pdf",
+            "Employees receive 18 paid leave days annually. Unused leave may be carried forward up to 5 days.",
+        ),
+        _make_source(
+            "S2",
+            apex_id,
+            "apex.pdf",
+            "Employees accrue 1.75 days per month, totaling 21 days annually.",
+        ),
+        _make_source(
+            "S3",
+            apex_id,
+            "apex.pdf",
+            "Effective from April 1, 2026, all leave requests must be logged 72 hours in advance.",
+        ),
+    ]
+    answer = (
+        "The document provides information about employee leave policies. "
+        "[S1] states that employees receive 18 paid leave days annually, with "
+        "unused leave allowed to be carried forward up to 5 days. "
+        "[S2] mentions that employees accrue 1.75 days per month, totaling 21 days annually. "
+        "[S3] specifies that leave requests must be logged 72 hours in advance, effective from April 1, 2026."
+    )
+    result = compute_evidence_attribution(answer, sources)
+    assert {doc["document_name"] for doc in result["document_sources"]} == {
+        "leave_policy.pdf",
+        "apex.pdf",
+    }
+    assert {item["source_identifier"] for item in result["used_sources"]} == {
+        "S1",
+        "S2",
+        "S3",
+    }
+    assert (
+        sum(doc["contribution_percentage"] for doc in result["document_sources"]) == 100
+    )
+    assert result["attribution_status"] == "partial"
+
+
+def test_adjacent_evidence_does_not_support_wrong_or_negated_numbers():
+    source = _make_source(
+        "S1",
+        uuid4(),
+        "policy.pdf",
+        "Employees receive 18 paid leave days. Unused leave may be carried forward up to 5 days.",
+    )
+    assert (
+        compute_evidence_attribution(
+            "[S1] states employees receive 90 paid leave days and may carry forward 5 days.",
+            [source],
+        )["attribution_status"]
+        == "unavailable"
+    )
+    assert (
+        compute_evidence_attribution(
+            "[S1] states employees do not receive 18 paid leave days and may carry forward 5 days.",
+            [source],
+        )["attribution_status"]
+        == "unavailable"
+    )
+
+
+def test_partially_supported_multiple_citations_are_not_fully_attributed():
+    sources = [
+        _make_source(
+            "S1", uuid4(), "leave.pdf", "Employees receive 18 paid leave days."
+        ),
+        _make_source("S2", uuid4(), "travel.pdf", "The hotel cap is 200 dollars."),
+    ]
+    result = compute_evidence_attribution(
+        "Employees receive 18 paid leave days [S1] [S2].", sources
+    )
+    assert result["attribution_status"] == "partial"
+
+
+def test_filtered_answer_keeps_supported_claims_and_drops_unsupported_claims():
+    sources = [
+        _make_source(
+            "S1", uuid4(), "leave.pdf", "Employees receive 18 paid leave days."
+        ),
+        _make_source("S2", uuid4(), "apex.pdf", "Employees accrue 21 days annually."),
+    ]
+    result = supported_claim_answer(
+        "Employees receive 18 paid leave days [S1]. "
+        "Employees accrue 21 days annually [S2]. "
+        "The office closes permanently on Friday.",
+        sources,
+    )
+    assert result is not None
+    content, attribution = result
+    assert "18 paid leave days" in content and "21 days annually" in content
+    assert "office closes" not in content
+    assert attribution["attribution_status"] == "filtered"
+    assert {doc["document_name"] for doc in attribution["document_sources"]} == {
+        "leave.pdf",
+        "apex.pdf",
+    }
+    assert (
+        sum(doc["contribution_percentage"] for doc in attribution["document_sources"])
+        == 100
+    )
+
+
+def test_broad_policy_listing_uses_only_ready_filename_candidates():
+    from app.documents.model import Document
+
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    assert is_policy_listing_question("what are the policy availabele")
+    assert is_policy_listing_question("Which policies are available?")
+    assert not is_policy_listing_question("What security policies are available?")
+    assert not is_policy_listing_question("What is the leave policy?")
+    with Session(engine) as session, session.begin():
+        for i, (name, status) in enumerate(
+            [
+                ("leave_policy.pdf", "ready"),
+                ("security_policy.docx", "ready"),
+                ("deleted_policy.pdf", "deleting"),
+                ("pending_policy.pdf", "queued"),
+                ("Project Atlas.docx", "ready"),
+                ("Support SLA.txt", "ready"),
+            ]
+        ):
+            session.add(
+                Document(
+                    name=name, format="pdf", sha256=f"{i:064x}", size=1, status=status
+                )
+            )
+    answer = policy_filename_answer(engine)
+    assert "leave\\_policy.pdf" in answer and "security\\_policy.docx" in answer
+    assert "deleted_policy" not in answer and "pending_policy" not in answer
+    assert "Project Atlas" not in answer and "Support SLA" not in answer
+    assert "filename matches" in answer
+    engine.dispose()
+
+
+def test_policy_listing_streams_and_persists_without_fabricated_sources():
+    import asyncio
+
+    from app.documents.model import Document
+
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
+    Base.metadata.create_all(engine)
+    with Session(engine) as session, session.begin():
+        session.add(
+            Document(
+                name="leave_policy.pdf",
+                format="pdf",
+                sha256="a" * 64,
+                size=1,
+                status="ready",
+            )
+        )
+    app = FastAPI()
+    app.include_router(router)
+    app.state.engine = engine
+    app.state.settings = SimpleNamespace(
+        ai_chat_enabled=True, ollama_model="local", chat_history_max_messages=10
+    )
+    app.state.chat_locks = {}
+    app.state.chat_generations = {}
+    app.state.chat_semaphore = asyncio.Semaphore(1)
+    app.state.ollama = object()
+    with TestClient(app, base_url="http://127.0.0.1") as client:
+        cid = client.post("/api/v1/chat/conversations", json={}).json()["id"]
+        response = client.post(
+            f"/api/v1/chat/conversations/{cid}/messages",
+            json={"content": "what are the policy availabele"},
+        )
+        messages = client.get(f"/api/v1/chat/conversations/{cid}/messages").json()[
+            "items"
+        ]
+    assert "event: completed" in response.text
+    assert messages[-1]["attribution_status"] == "not_applicable"
+    assert messages[-1]["sources"] == [] and messages[-1]["total_contribution"] is None
+    assert "leave\\_policy.pdf" in messages[-1]["content"]
+    engine.dispose()
 
 
 def test_partial_attribution_warns_when_a_claim_has_no_supported_source():
