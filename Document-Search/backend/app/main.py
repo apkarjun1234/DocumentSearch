@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from sqlalchemy import Engine, text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.audit.routes import router as audit_router
 from app.chat.provider import OllamaProvider
 from app.chat.routes import recover_interrupted_generations
 from app.chat.routes import router as chat_router
@@ -135,6 +136,7 @@ app.include_router(dashboard_router)
 app.include_router(search_router)
 app.include_router(history_router)
 app.include_router(chat_router)
+app.include_router(audit_router)
 
 
 @app.exception_handler(SQLAlchemyError)

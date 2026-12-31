@@ -1,4 +1,5 @@
-from datetime import datetime, timezone, UTC
+import contextlib
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import UUID, uuid4
 
@@ -24,7 +25,6 @@ from app.chat.routes import (
     wait_for_embedding_model,
 )
 from app.db import Base
-import contextlib
 
 
 def test_create_conversation_returns_serializable_orm_response():
@@ -129,7 +129,9 @@ def test_failed_retrieval_is_persisted_once_and_idempotency_key_is_enforced(
     app.state.ollama = AvailableProvider()
 
     def fail_search(*_args, **_kwargs):
-        raise RuntimeError("search unavailable")
+        from app.documents.http import error
+
+        raise error(503, "search_unavailable", "Search is temporarily unavailable.")
 
     monkeypatch.setattr("app.chat.routes.execute_search", fail_search)
     with TestClient(app, base_url="http://127.0.0.1") as client:
@@ -155,6 +157,11 @@ def test_failed_retrieval_is_persisted_once_and_idempotency_key_is_enforced(
     assert len(history["items"]) == 2
     assert history["items"][0]["role"] == "user"
     assert history["items"][1]["status"] == "failed"
+    expected = (
+        "Search is temporarily unavailable. Check the search service and try again."
+    )
+    assert expected in response.text
+    assert history["items"][1]["error_message"] == expected
     engine.dispose()
 
 
@@ -629,12 +636,12 @@ def test_conversation_search_escapes_sql_wildcards_and_rag_uses_full_text():
     with TestClient(app, base_url="http://127.0.0.1") as client:
         client.post("/api/v1/chat/conversations", json={"title": "Q4 100% policy"})
         client.post("/api/v1/chat/conversations", json={"title": "Normal chat"})
-        assert len(
-            client.get("/api/v1/chat/conversations?query=%25").json()["items"]
-        ) == 1
-        assert len(
-            client.get("/api/v1/chat/conversations?query=_").json()["items"]
-        ) == 0
+        assert (
+            len(client.get("/api/v1/chat/conversations?query=%25").json()["items"]) == 1
+        )
+        assert (
+            len(client.get("/api/v1/chat/conversations?query=_").json()["items"]) == 0
+        )
 
     full = "First sentence. " + "Detailed clause. " * 40
     retrieval = SimpleNamespace(

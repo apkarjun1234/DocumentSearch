@@ -10,13 +10,14 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import Engine, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
+from app.audit.service import record_event
 from app.chat.attribution import compute_evidence_attribution, group_document_sources
 from app.chat.model import ChatConversation, ChatMessage, ChatMessageSource
 from app.documents.http import DocumentRoute, error
@@ -304,7 +305,16 @@ def create_conversation(payload: ConversationCreate, request: Request):
         session.add(conversation)
         session.flush()
         session.refresh(conversation)
-        return ConversationView.model_validate(conversation)
+        result = ConversationView.model_validate(conversation)
+    record_event(
+        request.app.state.engine,
+        category="chat",
+        action="conversation_created",
+        description="Conversation created",
+        status="success",
+        details={"conversation_id": str(result.id)},
+    )
+    return result
 
 
 def recover_interrupted_generations(engine: Engine) -> int:
@@ -421,6 +431,14 @@ def delete_conversation(conversation_id: UUID, request: Request):
         if item is None:
             raise error(404, "conversation_not_found", "Conversation not found.")
         session.delete(item)
+    record_event(
+        request.app.state.engine,
+        category="chat",
+        action="conversation_deleted",
+        description="Conversation deleted",
+        status="success",
+        details={"conversation_id": str(conversation_id)},
+    )
 
 
 @router.delete("/conversations", status_code=204)
@@ -638,6 +656,28 @@ def persist_terminal_message(
                 )
             )
         conversation.last_message_at = datetime.now(UTC)
+    record_event(
+        request.app.state.engine,
+        category="chat",
+        action="response_generated"
+        if status_value == "completed"
+        else "response_failed"
+        if status_value == "failed"
+        else "response_cancelled",
+        description="AI response " + status_value,
+        status="failed" if status_value == "failed" else "success",
+        details={
+            "conversation_id": str(conversation_id),
+            "message_id": str(message_id),
+            "source_documents": [
+                {
+                    "id": str(source.get("document_id")),
+                    "name": source.get("document_name"),
+                }
+                for source in sources
+            ],
+        },
+    )
 
 
 async def start_generation(
@@ -747,6 +787,18 @@ async def start_generation(
             "conversation_id": conversation_id,
             "cancel": cancel_event,
         }
+        if existing_user_id is None:
+            record_event(
+                request.app.state.engine,
+                category="chat",
+                action="message_submitted",
+                description="Chat message submitted",
+                status="success",
+                details={
+                    "conversation_id": str(conversation_id),
+                    "message_id": str(user_id),
+                },
+            )
     except IntegrityError as exc:
         release_conversation_lock(request, conversation_id, lock)
         raise error(
@@ -1030,7 +1082,21 @@ async def start_generation(
             raise
         except Exception as exc:
             logger.exception("Chat response generation failed")
-            message = str(exc)[:480] or "The local AI response could not be generated."
+            if isinstance(exc, HTTPException) and isinstance(exc.detail, dict):
+                if exc.detail.get("code") == "search_unavailable":
+                    message = (
+                        "Search is temporarily unavailable. "
+                        "Check the search service and try again."
+                    )
+                else:
+                    message = str(
+                        exc.detail.get("message")
+                        or "The response could not be generated."
+                    )[:480]
+            else:
+                message = (
+                    str(exc)[:480] or "The local AI response could not be generated."
+                )
             try:
                 persist_terminal_message(
                     request,

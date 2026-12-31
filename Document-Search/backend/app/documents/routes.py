@@ -13,6 +13,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
+from app.audit.service import record_event
 from app.config import Settings
 from app.documents.formats import FORMATS, get_format
 from app.documents.http import DocumentRoute, error
@@ -216,17 +217,65 @@ def upload(
             session, settings, file.file, file.filename or "", relative_path
         )
     except DocumentTooLarge as exc:
+        record_event(
+            session.get_bind(),
+            category="document",
+            action="import" if relative_path is not None else "upload",
+            description="Document upload failed",
+            status="failed",
+            document_name=Path(file.filename or "").name,
+            details={"reason": "file too large"},
+        )
         raise error(413, "document_too_large", str(exc)) from exc
     except InvalidDocument as exc:
+        record_event(
+            session.get_bind(),
+            category="document",
+            action="import" if relative_path is not None else "upload",
+            description="Document upload failed",
+            status="failed",
+            document_name=Path(file.filename or "").name,
+            details={"reason": "invalid document"},
+        )
         raise error(422, "invalid_document", str(exc)) from exc
     except OSError as exc:
+        record_event(
+            session.get_bind(),
+            category="document",
+            action="import" if relative_path is not None else "upload",
+            description="Document upload failed",
+            status="failed",
+            document_name=Path(file.filename or "").name,
+            details={"reason": "storage unavailable"},
+        )
         raise error(
             503, "storage_unavailable", "Document storage is unavailable."
         ) from exc
     if document is None:
+        record_event(
+            session.get_bind(),
+            category="document",
+            action="import" if relative_path is not None else "upload",
+            description="Duplicate document skipped",
+            status="skipped",
+            document_name=Path(file.filename or "").name,
+            details={"reason": "duplicate"},
+        )
         raise error(
             409, "duplicate_document", "This document is already in the library."
         )
+    record_event(
+        session.get_bind(),
+        category="document",
+        action="import" if relative_path is not None else "upload",
+        description="Document imported"
+        if relative_path is not None
+        else "Document uploaded",
+        status="success",
+        document_id=document.id,
+        document_name=document.name,
+        details={"format": document.format},
+    )
     return document
 
 
@@ -481,6 +530,16 @@ def preview(
     )
     if not is_regular_file(path):
         raise error(404, "file_not_found", "The preview file is missing.")
+    record_event(
+        session.get_bind(),
+        category="document",
+        action="preview",
+        description="Document preview opened",
+        status="success",
+        document_id=document.id,
+        document_name=document.name,
+        details={"format": document.format},
+    )
     return FileResponse(
         path,
         media_type="application/pdf" if is_pdf else "text/plain; charset=utf-8",
@@ -498,6 +557,16 @@ def download(
     path = original(settings.storage_dir, document.id, document.format)
     if not is_regular_file(path):
         raise error(404, "file_not_found", "The original file is missing.")
+    record_event(
+        session.get_bind(),
+        category="document",
+        action="download",
+        description="Document downloaded",
+        status="success",
+        document_id=document.id,
+        document_name=document.name,
+        details={"format": document.format},
+    )
     fmt = get_format(document.format)
     return FileResponse(
         path,
@@ -509,12 +578,27 @@ def download(
 
 @router.delete("/documents/{document_id}", status_code=204)
 def delete(document_id: UUID, session: DbSession) -> None:
+    document_name = None
+    newly_deleted = False
     with session.begin():
         document = session.get(Document, document_id, with_for_update=True)
         if document is not None:
+            newly_deleted = document.status != "deleting"
+            document_name = document.name
             document.status = "deleting"
             document.processing_stage = None
             document.error = None
+    if newly_deleted:
+        record_event(
+            session.get_bind(),
+            category="document",
+            action="delete",
+            description="Document deletion requested",
+            status="success",
+            document_id=document_id,
+            document_name=document_name,
+            details={},
+        )
 
 
 @router.post(

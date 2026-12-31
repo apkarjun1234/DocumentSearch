@@ -384,3 +384,45 @@ For each phase, add the date, environment and versions, checks run, results, and
   percentage inside. Frontend ESLint and the production build passed; the
   existing large-bundle warning remains.
 - Reduced contribution rings from 48 to 36 pixels; frontend ESLint passed.
+
+## Audit Activity
+
+- Added an independently written audit event table, document and processing
+  snapshots, explicit search events, and chat lifecycle events. File inventory
+  summaries are browser-reported; internal chat retrieval is not a user search.
+  Events contain search queries but exclude chat and document content. Writes
+  are bounded and best effort, so this is not a tamper-proof compliance log.
+- Added filtered/paginated activity APIs, date-scoped summary, streamed CSV
+  with formula protection, and the responsive Audit Activity page. Applied
+  migration `0015_audit_activity` to the local database; in-process API checks
+  against PostgreSQL returned 200 for list, summary, and CSV. The existing server
+  must reload or restart to serve the new router.
+- Frontend lint, production build, and Vitest passed; the bundle-size warning
+  persists. Backend tests were run in an isolated Python environment because the
+  project virtual environment remains inaccessible: 100 passed. Tests cover
+  filters, pagination, date summary, CSV injection, search outcomes, document
+  preview/download/delete outcomes, and chat lifecycle. This environment does
+  not use the committed lockfile; live full-stack interaction after restart
+  remains unverified.
+- Audit filters now use the shared labeled controls, validate UTC date ranges,
+  and offer clearer loading errors and retry. The upload dialog closes after a
+  fully successful upload and stays open for skipped or failed files. Frontend
+  lint and production build passed; Vitest passed 6 tests, including successful,
+  skipped, and failed upload-dialog behavior. The bundle-size warning remains.
+- Activity details and CSV export now present labeled, user-readable fields
+  without internal IDs or raw JSON; CSV formula protection remains in place.
+  Removed the duplicate dashboard Quick Actions section and corrected its audit
+  activity link. Frontend lint, production build, 7 frontend tests, and 5 audit
+  backend tests passed. The backend must reload for the updated CSV format.
+- Removed the additional details column from audit CSV exports. The dashboard
+  now loads up to five recent audit events with empty, error, and retry states.
+  Frontend lint, build, 9 frontend tests, and 5 audit backend tests passed; the
+  production bundle-size warning remains.
+- Dashboard cards now align in a responsive grid, recent documents show five
+  rows, and the table fits desktop widths while allowing scroll on small screens.
+  Frontend lint, build, and 9 frontend tests passed; the bundle warning remains.
+- Recent activity now displays as a responsive row-by-row list. Frontend lint
+  and the production build passed; the existing bundle-size warning remains.
+- Chat search failures now display a readable message in new and previously
+  saved responses. Verified 14 chat backend tests, backend Ruff, frontend lint,
+  production build, and 11 frontend tests. The existing bundle warning remains.

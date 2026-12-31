@@ -67,5 +67,12 @@ export async function importDirectory(
       onUpdate(id, skipped ? 'skipped' : 'failed', message)
     }
   }
+  if (items.some(item => item.relativePath)) {
+    void fetch('/api/v1/audit-logs/import-summary', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ accepted: report.accepted.length, skipped: report.skipped, failed: report.failed }),
+    }).then(response => { if (!response.ok) console.warn('Could not record the directory import summary.') })
+      .catch(() => console.warn('Could not record the directory import summary.'))
+  }
   return report
 }

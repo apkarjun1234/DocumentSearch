@@ -2,6 +2,18 @@
 
 One FastAPI application hosts the HTTP API and one ingestion worker. The React application has a document library, search and search history. Services bind to loopback for local development.
 
+Audit Activity is an additive, single-user event log. PostgreSQL stores immutable
+application-level snapshots without document foreign keys, so names and IDs
+survive document deletion. Explicit search, document operations, processing
+outcomes, and chat lifecycle events enqueue bounded, best-effort writes on a
+separate worker; failures and queue overflow are logged. Search queries are
+retained, but message contents, document contents, credentials, IP addresses,
+and user identifiers are not. A browser-reported directory summary complements
+individual uploads. Events are not a tamper-proof security audit and are not
+backfilled. The `/api/v1/audit-logs` API supports database-filtered pagination,
+date-scoped summaries, and streamed CSV export with spreadsheet formula
+escaping; `/audit` presents these records. No audit deletion API is provided.
+
 The frontend exposes `/dashboard`, `/documents`, `/search`, and `/chat` using browser history navigation. The dashboard reads the PostgreSQL-aggregated repository summary API and reuses the existing upload, preview, download and navigation flows. Search and history use tabs within a responsive workspace, with the selected tab stored in the URL query string. Search results can open a side-by-side document preview. The default search mode is selected by the application, and API clients retain their existing mode options. AI Chat reuses the same retrieval service and streams local Ollama generations; it stores conversations, messages, and citation snapshots in PostgreSQL. A static hosting server must fall back to the SPA entry point for frontend routes.
 
 ```mermaid

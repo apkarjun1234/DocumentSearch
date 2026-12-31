@@ -58,4 +58,38 @@ class DocumentRoute(APIRoute):
 
             return await handler(Request(request.scope, receive=bounded_receive))
 
-        return checked
+        async def audited(request: Request) -> Response:
+            try:
+                return await checked(request)
+            except HTTPException as exc:
+                path = request.url.path
+                engine = getattr(request.app.state, "engine", None)
+                if engine is not None and exc.status_code >= 400:
+                    from app.audit.service import record_event
+
+                    action = None
+                    category = "document"
+                    if path.startswith("/api/v1/documents/"):
+                        if path.endswith("/preview"):
+                            action = "preview"
+                        elif path.endswith("/download"):
+                            action = "download"
+                        elif request.method == "DELETE":
+                            action = "delete"
+                    elif path.startswith("/api/v1/chat/") and request.method in {
+                        "POST",
+                        "DELETE",
+                    }:
+                        category, action = "chat", "request_failed"
+                    if action:
+                        record_event(
+                            engine,
+                            category=category,
+                            action=action,
+                            description=f"{category.title()} request failed",
+                            status="failed",
+                            details={"http_status": exc.status_code},
+                        )
+                raise
+
+        return audited

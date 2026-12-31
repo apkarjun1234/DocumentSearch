@@ -1,5 +1,5 @@
 import {
-  Alert, Box, Button, ButtonBase, Chip, Container, IconButton, LinearProgress,
+  Alert, Box, Button, Chip, Container, IconButton, LinearProgress,
   MenuItem, Paper, Skeleton, Stack, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
@@ -12,6 +12,7 @@ import { request, documentsUrl, type DocumentInfo } from '../documents/api'
 import { useSnackbar } from '../../components/snackbar/useSnackbar'
 import { DocumentUploadDialog } from '../documents/DocumentUploadDialog'
 import type { ImportSummary } from '../documents/directoryImport'
+import { RecentActivity } from './RecentActivity'
 import {
   DashboardIcon, DashboardMetric, FormatDistribution, SectionTitle, StorageByType,
   UploadActivityChart, formatSize,
@@ -33,7 +34,7 @@ type DashboardSummary = {
   largest_documents: DocumentInfo[]
 }
 
-type DashboardRoute = '/documents' | '/search' | '/chat'
+type DashboardRoute = '/documents' | '/search' | '/chat' | '/audit'
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat('en-GB', {
@@ -43,23 +44,6 @@ function formatDate(value: string) {
 
 function statusColor(status: DocumentInfo['status']): 'success' | 'error' | 'default' {
   return status === 'ready' ? 'success' : status === 'failed' ? 'error' : 'default'
-}
-
-function QuickAction({ label, detail, icon, onClick }: {
-  label: string
-  detail: string
-  icon: 'upload' | 'folder' | 'search' | 'recent' | 'chat'
-  onClick: () => void
-}) {
-  return <ButtonBase onClick={onClick} sx={{ width: '100%', textAlign: 'left', border: 1, borderColor: 'divider', borderRadius: 2, p: 1.25, '&:hover': { bgcolor: 'action.hover', borderColor: 'primary.light' }, '&.Mui-focusVisible': { outline: 2, outlineColor: 'primary.main', outlineOffset: 2 } }}>
-    <Stack direction="row" alignItems="center" spacing={1.25} sx={{ width: '100%', minWidth: 0 }}>
-      <Box sx={{ width: 36, height: 36, flexShrink: 0, borderRadius: 1.5, bgcolor: 'primary.main', color: 'common.white', display: 'grid', placeItems: 'center' }}>
-        {icon === 'recent' ? <DashboardIcon name="recent" /> : <DocumentActionIcon name={icon} />}
-      </Box>
-      <Box sx={{ minWidth: 0, flex: 1 }}><Typography variant="body2" fontWeight={700}>{label}</Typography><Typography variant="caption" color="text.secondary">{detail}</Typography></Box>
-      <DocumentActionIcon name="open" />
-    </Stack>
-  </ButtonBase>
 }
 
 export function ServiceStatus({ onNavigate }: { onNavigate: (route: DashboardRoute) => void }) {
@@ -183,24 +167,13 @@ export function ServiceStatus({ onNavigate }: { onNavigate: (route: DashboardRou
           </Paper>
         </Box>
 
-        <Box component="section" aria-label="Quick actions">
-          <SectionTitle title="Quick actions" detail="Common tasks, one click away" />
-          <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(4, minmax(0, 1fr))' }, gap: 1 }}>
-            <QuickAction label="Upload files or folder" detail="Add documents to your library" icon="upload" onClick={() => setUploadOpen(true)} />
-            <QuickAction label="Browse documents" detail="Manage your document library" icon="folder" onClick={() => onNavigate('/documents')} />
-            <QuickAction label="Search documents" detail="Find a relevant passage" icon="search" onClick={() => onNavigate('/search')} />
-            <QuickAction label="AI Chat" detail="Ask questions grounded in your documents" icon="chat" onClick={() => onNavigate('/chat')} />
-            <QuickAction label="Recent documents" detail="Jump to the latest uploads" icon="recent" onClick={() => document.getElementById('recent-documents')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
-          </Box>
-        </Box>
-
-        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1.6fr) minmax(280px, 1fr)' }, gap: 1.5, alignItems: 'start' }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1.6fr) minmax(280px, 1fr)' }, gap: 1.5, alignItems: 'stretch' }}>
           <Paper id="recent-documents" variant="outlined" sx={{ minWidth: 0, p: { xs: 1.5, sm: 2 }, scrollMarginTop: 20 }}>
             <SectionTitle title="Recent documents" detail="Latest items added to your library" action={<Button size="small" onClick={() => onNavigate('/documents')}>View all</Button>} />
             {summary.recent_documents.length === 0 ? <Box sx={{ py: 3, textAlign: 'center' }}><Typography variant="body2" color="text.secondary">Your library is empty.</Typography><Button size="small" sx={{ mt: 1 }} onClick={() => setUploadOpen(true)}>Upload your first document</Button></Box> : <TableContainer sx={{ maxWidth: '100%', overflowX: 'auto' }}>
-              <Table size="small" sx={{ minWidth: 560, tableLayout: 'fixed' }} aria-label="Recent documents">
-                <TableHead><TableRow><TableCell sx={{ width: '42%' }}>Document</TableCell><TableCell sx={{ width: '14%' }}>Size</TableCell><TableCell sx={{ width: '20%' }}>Added</TableCell><TableCell sx={{ width: '14%' }}>Status</TableCell><TableCell align="right" sx={{ width: '10%' }}>Actions</TableCell></TableRow></TableHead>
-                <TableBody>{summary.recent_documents.map(document => <TableRow key={document.id} hover>
+              <Table size="small" sx={{ minWidth: { xs: 520, sm: 0 }, width: '100%', tableLayout: 'fixed', '& .MuiTableCell-root': { px: 1 } }} aria-label="Recent documents">
+                <TableHead><TableRow><TableCell sx={{ width: '38%' }}>Document</TableCell><TableCell sx={{ width: '13%' }}>Size</TableCell><TableCell sx={{ width: '19%' }}>Added</TableCell><TableCell sx={{ width: '14%' }}>Status</TableCell><TableCell align="right" sx={{ width: '16%', minWidth: 72 }}>Actions</TableCell></TableRow></TableHead>
+                <TableBody>{summary.recent_documents.slice(0, 5).map(document => <TableRow key={document.id} hover>
                   <TableCell><Stack direction="row" alignItems="center" spacing={1} sx={{ minWidth: 0 }}><DocumentFormatBadge format={document.format} /><Box sx={{ minWidth: 0 }}><Typography variant="body2" fontWeight={600} noWrap title={document.name}>{document.name}</Typography>{document.relative_path && <Typography variant="caption" color="text.secondary" noWrap title={document.relative_path}>{document.relative_path}</Typography>}</Box></Stack></TableCell>
                   <TableCell><Typography variant="caption">{formatSize(document.size)}</Typography></TableCell>
                   <TableCell><Typography variant="caption" color="text.secondary">{formatDate(document.created_at)}</Typography></TableCell>
@@ -214,7 +187,6 @@ export function ServiceStatus({ onNavigate }: { onNavigate: (route: DashboardRou
             </TableContainer>}
           </Paper>
 
-          <Stack spacing={1.5}>
             <Paper variant="outlined" sx={{ p: { xs: 1.5, sm: 2 } }}>
               <SectionTitle title="Repository insights" detail="Storage and processing at a glance" />
               <Stack direction="row" spacing={1} sx={{ mb: 1.5 }}>
@@ -230,15 +202,10 @@ export function ServiceStatus({ onNavigate }: { onNavigate: (route: DashboardRou
                 </Stack>)}</Stack>
               </>}
             </Paper>
-            <Paper variant="outlined" sx={{ p: { xs: 1.5, sm: 2 } }}>
-              <SectionTitle title="Recent activity" detail="Repository event history" />
-              <Stack direction="row" spacing={1.25} alignItems="flex-start">
-                <Box sx={{ width: 34, height: 34, flexShrink: 0, borderRadius: 1.25, bgcolor: 'primary.main', color: 'common.white', display: 'grid', placeItems: 'center' }}><DashboardIcon name="recent" /></Box>
-                <Box><Typography variant="body2" fontWeight={600}>Activity history is not recorded yet</Typography><Typography variant="caption" color="text.secondary">Uploads and current indexing status are available above. The app does not store past update or deletion events.</Typography></Box>
-              </Stack>
-            </Paper>
-          </Stack>
         </Box>
+        <Paper variant="outlined" sx={{ p: { xs: 1.5, sm: 2 } }}>
+          <RecentActivity refreshKey={attempt} onViewAll={() => onNavigate('/audit')} />
+        </Paper>
       </>}
     </Stack>
 

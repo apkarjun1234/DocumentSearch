@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import logging
 from functools import cache
@@ -13,6 +13,7 @@ from sqlalchemy import Engine, or_, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app.audit.service import record_event
 from app.config import Settings
 from app.documents.chunks import chunks_for
 from app.documents.extraction import extract_structured_text
@@ -233,10 +234,28 @@ def process_one(
         with session.begin():
             if status == "ready":
                 active = active.values(processing_stage=None)
-            session.execute(
+            updated = session.execute(
                 active.values(
                     status=status, error=error, index_cleanup_pending=cleanup_pending
                 )
+            )
+        if updated.rowcount:
+            record_event(
+                engine,
+                category="document",
+                action="processing",
+                description="Document processing completed"
+                if status == "ready"
+                else "Document processing failed",
+                status="success" if status == "ready" else "failed",
+                document_id=document.id,
+                document_name=document.name,
+                details={
+                    "result": status,
+                    "message": "Processing failed; see document status for details."
+                    if status == "failed"
+                    else None,
+                },
             )
         return True
 

@@ -13,6 +13,7 @@ import { DocumentPreviewDialog, type PreviewDocument } from '../../components/Do
 import { DocumentActionIcon } from '../documents/DocumentActionIcon'
 import { useSnackbar } from '../../components/snackbar/useSnackbar'
 import { CodeBlock } from './CodeBlock'
+import { formatChatError } from './formatChatError'
 import './chatMarkdown.css'
 
 type Conversation = { id: string; title: string; model: string; created_at: string; updated_at: string; last_message_at: string }
@@ -390,7 +391,7 @@ export function ChatPage() {
           } : message))
           setStreamStage('')
         } else if (packet.event === 'failed') {
-          const message = String(payload.message ?? 'The response could not be generated.')
+          const message = formatChatError(payload.message)
           setMessages((current) => current.map((item) => item.id === (streamMessageId.current ?? temporaryId) ? { ...item, status: 'failed', error_message: message } : item))
           setStreamStage('')
           notify({ message, severity: 'error' })
@@ -427,7 +428,7 @@ export function ChatPage() {
       await refreshMessages(id)
     } catch (error) {
       if ((error as Error).name !== 'AbortError') {
-        const message = (error as Error).message
+        const message = formatChatError((error as Error).message)
         setMessages((current) => current.map((item) => item.id === (streamMessageId.current ?? temporaryId) || item.id === temporaryId ? { ...item, status: 'failed', error_message: message } : item))
         notify({ message, severity: 'error' })
       }
@@ -1677,7 +1678,7 @@ function MessageBlock({
 
         {message.status === 'failed' && (
           <Alert severity="error" sx={{ mt: 1.25, borderRadius: 2 }}>
-            {message.error_message || 'This response failed.'}
+            {formatChatError(message.error_message)}
           </Alert>
         )}
 

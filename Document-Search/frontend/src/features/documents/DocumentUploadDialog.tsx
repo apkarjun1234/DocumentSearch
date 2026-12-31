@@ -77,7 +77,7 @@ export function DocumentUploadDialog({ open, onClose, onComplete, onUploadingCha
   const hasResults = items.some(item => item.status !== 'pending')
 
   function addFiles(entries: Array<{ file: File; path?: string }>) {
-    if (!entries.length) return
+    if (uploading || !entries.length) return
     const additions = entries.map(({ file, path }) => selectionFromFile(file, path))
     setItems(existing => {
       const known = new Set(existing.map(item => item.id))
@@ -145,6 +145,11 @@ export function DocumentUploadDialog({ open, onClose, onComplete, onUploadingCha
         setItems(current => current.map(item => item.id === id ? { ...item, status, message } : item))
       })
       onComplete(summary)
+      if (summary.accepted.length === eligible.length && summary.failed === 0 && summary.skipped === 0 && !items.some(item => item.status === 'skipped')) {
+        setItems([])
+        setSelectionError('')
+        onClose()
+      }
     } finally {
       setUploading(false)
       onUploadingChange(false)
@@ -169,8 +174,8 @@ export function DocumentUploadDialog({ open, onClose, onComplete, onUploadingCha
         <Typography variant="h6">Drag and drop your files or folders here</Typography>
         <Typography color="text.secondary" variant="body2" sx={{ mt: 0.5 }}>Add multiple files, folders, or both. Nested folder paths are retained.</Typography>
         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="center" spacing={1} sx={{ mt: 2 }}>
-          <Button variant="outlined" onClick={() => fileInput.current?.click()}>Browse files</Button>
-          <Button variant="outlined" startIcon={<DocumentActionIcon name="folder" />} onClick={browseFolder}>Browse folder</Button>
+          <Button variant="outlined" disabled={uploading} onClick={() => fileInput.current?.click()}>Browse files</Button>
+          <Button variant="outlined" disabled={uploading} startIcon={<DocumentActionIcon name="folder" />} onClick={browseFolder}>Browse folder</Button>
         </Stack>
         <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1.25 }}>Supported: {SUPPORTED_FORMAT_LABEL}</Typography>
         <input ref={fileInput} hidden type="file" multiple accept={ACCEPTED_FILE_TYPES} onChange={handleInput} />
