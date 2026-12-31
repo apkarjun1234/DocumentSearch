@@ -7,7 +7,7 @@ import {
 import { alpha } from '@mui/material/styles'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { request } from '../documents/api'
+import { ApiError, request } from '../documents/api'
 import { apiFetch } from '../../services/apiFetch'
 import { DocumentPreviewDialog, type PreviewDocument } from '../../components/DocumentPreviewDialog'
 import { DocumentActionIcon } from '../documents/DocumentActionIcon'
@@ -213,6 +213,23 @@ export function ChatPage() {
   const activeConversation = useMemo(() => conversations.find((item) => item.id === activeId), [conversations, activeId])
   const modelStatus = statusMeta(status)
 
+  const clearMissingConversation = useCallback((id: string) => {
+    if (activeRef.current !== id) return
+    activeRef.current = ''
+    loadSequence.current += 1
+    setActiveId('')
+    persistConversationId('')
+    setConversations(current => current.filter(conversation => conversation.id !== id))
+    setMessages([])
+    setMessagesLoading(false)
+    setMessagesHaveMore(false)
+    setMessagesOffset(0)
+    setContext([])
+    setContextError('')
+    setMentions([])
+    setMentionQuery(null)
+  }, [])
+
   const selectConversation = useCallback((id: string) => {
     if (activeRef.current) setDrafts((current) => ({ ...current, [activeRef.current]: draft }))
     activeRef.current = id
@@ -256,15 +273,19 @@ export function ChatPage() {
 
   useEffect(() => { void loadConversations('') }, [loadConversations])
   useEffect(() => {
-    if (!activeId) { setContext([]); return }
+    if (!activeId) { setContext([]); setContextError(''); return }
     const controller = new AbortController()
     setContext(null)
     setContextError('')
-    void request<ContextDocument[]>(`/api/v1/chat/conversations/${activeId}/documents`, { signal: controller.signal }).then(setContext).catch((error: Error) => {
-      if (error.name !== 'AbortError') setContextError(`Could not load document context: ${error.message}`)
+    void request<ContextDocument[]>(`/api/v1/chat/conversations/${activeId}/documents`, { signal: controller.signal }).then((documents) => {
+      if (!controller.signal.aborted && activeRef.current === activeId) setContext(documents)
+    }).catch((error: Error) => {
+      if (error.name === 'AbortError' || activeRef.current !== activeId) return
+      if (error instanceof ApiError && error.code === 'conversation_not_found') clearMissingConversation(activeId)
+      else setContextError(`Could not load document context: ${error.message}`)
     })
     return () => controller.abort()
-  }, [activeId, contextReload])
+  }, [activeId, contextReload, clearMissingConversation])
   useEffect(() => {
     const timer = window.setTimeout(() => { void loadConversations(query) }, query ? 250 : 0)
     return () => window.clearTimeout(timer)
@@ -288,10 +309,12 @@ export function ChatPage() {
         setMessagesOffset(result.messages_offset)
       }
     }).catch((error: Error) => {
-      if (error.name !== 'AbortError' && current === loadSequence.current) notify({ message: error.message, severity: 'error' })
+      if (error.name === 'AbortError' || current !== loadSequence.current || activeRef.current !== activeId) return
+      if (error instanceof ApiError && error.code === 'conversation_not_found') clearMissingConversation(activeId)
+      else notify({ message: error.message, severity: 'error' })
     }).finally(() => { if (current === loadSequence.current) setMessagesLoading(false) })
     return () => controller.abort()
-  }, [activeId, notify])
+  }, [activeId, notify, clearMissingConversation])
   useEffect(() => {
     if (nearBottom.current) messagesPane.current?.scrollTo({ top: messagesPane.current.scrollHeight, behavior: 'smooth' })
   }, [messages, streamStage])
@@ -376,14 +399,15 @@ export function ChatPage() {
     finally { setOlderLoading(false) }
   }
 
-  async function consumeStream(url: string, init: RequestInit, id: string, optimisticUser?: string) {
+  async function consumeStream(url: string, init: RequestInit, id: string, optimisticUser?: string, optimisticScope: ContextDocument[] = []) {
     const controller = new AbortController()
     streamController.current = controller
     streamMessageId.current = null
     setBusy(true)
     setStreamStage('Starting…')
     const temporaryId = `local-assistant-${crypto.randomUUID()}`
-    if (optimisticUser) setMessages((current) => [...current, { id: `local-user-${crypto.randomUUID()}`, role: 'user', content: optimisticUser, status: 'completed', sources: [] }, { id: temporaryId, role: 'assistant', content: '', status: 'generating', sources: [] }])
+    const scopeDocuments = optimisticScope.map(document => ({ document_id: document.id, document_name: document.name }))
+    if (optimisticUser) setMessages((current) => [...current, { id: `local-user-${crypto.randomUUID()}`, role: 'user', content: optimisticUser, status: 'completed', sources: [], scope_documents: scopeDocuments }, { id: temporaryId, role: 'assistant', content: '', status: 'generating', sources: [], scope_documents: scopeDocuments }])
     else setMessages((current) => current.map((message) => message.id === id ? { ...message, status: 'generating', error_message: null } : message))
     try {
       const response = await apiFetch(url, { ...init, signal: controller.signal })
@@ -494,6 +518,16 @@ export function ChatPage() {
       }
       await refreshMessages(id)
     } finally {
+      if (activeRef.current === id) {
+        setContext(null)
+        setContextError('')
+        try {
+          const saved = await request<ContextDocument[]>(`/api/v1/chat/conversations/${id}/documents`)
+          if (activeRef.current === id) setContext(saved)
+        } catch (error) {
+          if (activeRef.current === id) setContextError(`Could not load document context: ${(error as Error).message}`)
+        }
+      }
       setBusy(false)
       setStreamControllerIfCurrent(controller)
       setStreamStage('')
@@ -529,7 +563,7 @@ export function ChatPage() {
       setMentionQuery(null)
       setDrafts((current) => ({ ...current, [id]: '' }))
       nearBottom.current = true
-      await consumeStream(`/api/v1/chat/conversations/${id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content, request_id: crypto.randomUUID(), mentioned_document_ids: mentionedIds }) }, id, content)
+      await consumeStream(`/api/v1/chat/conversations/${id}/messages`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content, request_id: crypto.randomUUID(), mentioned_document_ids: mentionedIds }) }, id, content, mentions.length ? mentions : context)
     } catch (error) { notify({ message: (error as Error).message, severity: 'error' }) }
   }
 
@@ -1200,6 +1234,7 @@ export function ChatPage() {
               <MessageBlock
                 key={message.id}
                 message={message}
+                scopeDocuments={message.role === 'assistant' && !message.scope_documents?.length ? messages.slice(0, index).reverse().find(item => item.role === 'user')?.scope_documents : message.scope_documents}
                 isLatest={index === messages.length - 1}
                 streamStage={message.status === 'generating' && index === messages.length - 1 ? streamStage : ''}
                 onPreview={openSource}
@@ -1225,7 +1260,7 @@ export function ChatPage() {
         }}
       >
         <Box sx={{ maxWidth: 780, mx: 'auto' }}>
-          {context === null ? contextError ? <Alert severity="error" action={<Button size="small" onClick={() => setContextReload(current => current + 1)}>Retry</Button>}>{contextError}</Alert> : <Typography variant="caption">Loading document context…</Typography> : <DocumentContext value={context} disabled={busy || contextSaving} onChange={documents => void updateContext(documents)} />}
+          {context === null ? contextError ? <Alert severity="error" action={<Button size="small" onClick={() => setContextReload(current => current + 1)}>Retry</Button>}>{contextError}</Alert> : <Typography variant="caption">Loading document context…</Typography> : <DocumentContext value={context} mentions={mentions} disabled={busy || contextSaving} onChange={documents => void updateContext(documents)} />}
           {!!mentions.length && <Stack direction="row" spacing={0.5} useFlexGap flexWrap="wrap" sx={{ mb: 1 }}>
             <Typography variant="caption" sx={{ alignSelf: 'center' }}>This message only:</Typography>
             {mentions.map(document => <Chip key={document.id} size="small" color="primary" variant="outlined" label={`@${document.name}`} title={documentLabel(document)} onDelete={() => setMentions(current => current.filter(item => item.id !== document.id))} />)}
@@ -1277,7 +1312,7 @@ export function ChatPage() {
                   void send()
                 }
               }}
-              placeholder={status?.enabled === false ? 'AI chat is disabled' : busy ? 'Generating response…' : 'Ask a question about your documents…'}
+              placeholder={status?.enabled === false ? 'AI chat is disabled' : busy ? 'Generating response…' : 'Ask a question or type @ to select documents…'}
               inputProps={{ 'aria-label': 'Message DocuVault AI' }}
               sx={{
                 flex: 1,
@@ -1431,6 +1466,7 @@ export function ChatPage() {
 
 export function MessageBlock({
   message,
+  scopeDocuments,
   isLatest,
   streamStage,
   onPreview,
@@ -1439,6 +1475,7 @@ export function MessageBlock({
   onCopy,
 }: {
   message: Message
+  scopeDocuments?: { document_id: string; document_name: string }[]
   isLatest: boolean
   streamStage: string
   onPreview: (source: Source) => void
@@ -1447,6 +1484,7 @@ export function MessageBlock({
   onCopy: () => void
 }) {
   const assistant = message.role === 'assistant'
+  const displayScope = scopeDocuments ?? message.scope_documents ?? []
   const waitingForText = assistant && message.status === 'generating' && !message.content
   const isStreamingText = assistant && message.status === 'generating' && Boolean(message.content)
   const [sourcesExpanded, setSourcesExpanded] = useState(false)
@@ -1710,6 +1748,13 @@ export function MessageBlock({
             DocuVault AI
           </Typography>
         </Stack>
+
+        {displayScope.length > 0 && <Box sx={{ mb: 1.25 }}>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5, fontWeight: 600 }}>Documents selected for this response</Typography>
+          <Stack direction="row" spacing={0.75} useFlexGap flexWrap="wrap">
+            {displayScope.map(document => <Chip key={document.document_id} size="small" variant="outlined" icon={<ActionGlyph name="document" size={15} />} label={document.document_name} title={`${document.document_name} · ${document.document_id}`} sx={{ bgcolor: '#F2F8F4', borderColor: '#B9D8C4', color: 'primary.main', maxWidth: '100%' }} />)}
+          </Stack>
+        </Box>}
 
         {unverifiedHistory && <Alert severity="warning" sx={{ mb: 1.25 }} action={<Button color="inherit" size="small" onClick={() => setShowUnverified(value => !value)}>{showUnverified ? 'Hide' : 'Show response'}</Button>}>
           This earlier response could not be fully checked against document passages. Treat it as unverified.
@@ -2035,7 +2080,7 @@ export function MessageBlock({
         )}
         {assistant && message.status === 'completed' && message.attribution_status === 'extractive' && (
           <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 1, fontSize: '0.72rem' }}>
-            These sentences are quoted from document passages, not an AI-generated summary.
+            This information is taken directly from document passages, not an AI-generated summary.
           </Typography>
         )}
         {assistant && message.status === 'completed' && message.attribution_status === 'not_applicable' && (

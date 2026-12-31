@@ -26,3 +26,12 @@ it('shows unavailable selections and allows clearing them', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Clear all' }))
   expect(onChange).toHaveBeenCalledWith([])
 })
+
+it('shows that mentions override an existing document selection', () => {
+  const selected = { id: 'one', name: 'selected.pdf', format: 'pdf', status: 'ready' }
+  const mentioned = { id: 'two', name: 'mentioned.pdf', format: 'pdf', status: 'ready' }
+  render(<DocumentContext value={[selected]} mentions={[mentioned]} disabled={false} onChange={vi.fn()} />)
+  expect(screen.getByText('Mentioned Documents (1)')).toBeTruthy()
+  expect(screen.getByText(/mentions override the selected documents/i)).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /select documents/i })).toBeNull()
+})

@@ -2,6 +2,30 @@
 
 ## Document-scoped chat
 
+- Removed the separate document picker in favor of typing `@` in the chat
+  composer. The scope indicator now reflects mentioned documents and explains
+  when they override a saved selection; saved selections remain removable.
+  Frontend lint, build and 26 tests passed, and the desktop layout was checked
+  in headless Edge. The existing bundle-size warning remains.
+
+- Replaced the large context panel with a compact scope indicator and a
+  searchable document-picker popover. Selected documents remain visible as
+  removable chips. Frontend lint, production build and 26 tests passed; a
+  headless Edge check confirmed the desktop layout. The existing bundle-size
+  warning remains.
+
+- The assistant response now displays its selected document snapshots, including
+  for older messages when the preceding user message contains the scope. A
+  completed response clears the conversation selection transactionally if it
+  has not changed; failed and cancelled responses retain it. The composer
+  refreshes the saved selection after the stream, including interruptions, and
+  the selector now presents searchable, individually removable document chips.
+- Verification: 117 backend tests, frontend lint/build and 25 frontend tests
+  passed. A live PostgreSQL/OpenSearch/Ollama streamed response retained its
+  document snapshot and cleared the selection; a headless Edge check showed
+  the response scope and updated selector. Backend tests used an isolated
+  environment rather than the lockfile. The running backend needs a restart.
+
 - Fixed selected-document searches with no matching passages being hidden as
   unverified answers. New no-results responses carry a distinct status; the UI
   also recognizes the existing saved response without rewriting chat history.
@@ -458,6 +482,23 @@ For each phase, add the date, environment and versions, checks run, results, and
 - Chat search failures now display a readable message in new and previously
   saved responses. Verified 14 chat backend tests, backend Ruff, frontend lint,
   production build, and 11 frontend tests. The existing bundle warning remains.
+- After a database reset or external deletion, Chat now clears a stale active
+  conversation only when its conversation or document-context endpoint reports
+  `conversation_not_found`; temporary failures remain retryable. Frontend lint,
+  production build, and 29 frontend tests passed, including both not-found races
+  and a transient context failure.
+- Fixed broad questions about explicitly mentioned spreadsheets: selected file
+  mentions no longer pollute retrieval terms, and unverified model drafts can
+  fall back to verbatim structured rows from the selected indexed passages. A
+  read-only check of the reported inventory workbook returned three rows. Backend
+  Ruff and 120 tests, frontend lint/build and 29 tests passed. The backend tests
+  used an isolated environment; live chat after reload remains unverified.
+- All-documents spreadsheet questions now use the same bounded row fallback as
+  selected-document questions, but require a direct query-term match in each
+  retrieved passage. Both paths returned the three current inventory rows and
+  correct source in isolated conversations using the live index results and local
+  model. Backend Ruff and 120 tests passed in the isolated environment; the
+  running application still needs a backend reload to serve the change.
 - Broad policy-listing questions now query current Ready-document filenames and
   label matches as unverified candidates; they do not invent passage sources or
   percentages. PDF-style inventory excerpts are filtered from ordinary RAG
@@ -514,3 +555,9 @@ For each phase, add the date, environment and versions, checks run, results, and
   model attribution. The live `Textiles` index produced complete sentences from
   the GreenThread report. Backend Ruff and 112 tests, frontend lint, build, and
   16 frontend tests passed; live chat after backend reload remains unverified.
+# Document library selected actions
+
+- Added a row action that creates a chat scoped to that document, alongside bulk chat, ZIP download, and confirmed deletion for selected Ready documents. Bulk deletion reports partial failures and retains failed selections. The ZIP endpoint validates every requested original, handles duplicate filenames, and preserves per-document download audit events.
+- Verification: focused document selection UI tests (3 passed), frontend ESLint and production build passed; bundle and document pagination backend tests (4 passed) and Ruff checks passed using a separate local Python environment because the existing Windows Store Python could not be started in the sandbox. The production build reports the existing large bundle warning.
+
+- Simplified the selection toolbar: the header checkbox selects loaded Ready documents and clears the selection, while the chat, download, and delete buttons share consistent styling.

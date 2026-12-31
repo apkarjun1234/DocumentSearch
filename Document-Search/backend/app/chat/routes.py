@@ -505,7 +505,7 @@ def put_conversation_documents(
             409, "generation_in_progress", "Wait for the current response to finish."
         )
     with Session(request.app.state.engine) as session, session.begin():
-        if session.get(ChatConversation, conversation_id) is None:
+        if session.get(ChatConversation, conversation_id, with_for_update=True) is None:
             raise error(404, "conversation_not_found", "Conversation not found.")
         existing = {
             row.document_id: row
@@ -891,6 +891,125 @@ def extractive_fallback(question: str, sources: list[dict]) -> tuple[str, dict] 
     return content, extractive_attribution(selected)
 
 
+def strip_selected_mentions(question: str, documents: list[Document]) -> str:
+    """Remove selected filename mentions from retrieval, preserving the saved turn."""
+    cleaned = question
+    for name in sorted({doc.name for doc in documents}, key=len, reverse=True):
+        cleaned = re.sub(
+            rf"(?<!\S)@{re.escape(name)}(?=$|[\s.,!?;:])", " ", cleaned, flags=re.I
+        )
+    return " ".join(cleaned.split()) or question
+
+
+def structured_rows_fallback(
+    question: str, sources: list[dict], *, require_query_match: bool = False
+) -> tuple[str, dict] | None:
+    """Display verbatim table rows for broad questions with bounded evidence."""
+    terms = extract_content_terms(question, strip_rag_filler=True)
+    broad_terms = {
+        "inventory",
+        "inventories",
+        "stock",
+        "stocks",
+        "item",
+        "items",
+        "product",
+        "products",
+        "row",
+        "rows",
+        "record",
+        "records",
+        "spreadsheet",
+        "worksheet",
+        "sheet",
+        "sheets",
+        "table",
+        "tables",
+        "data",
+    }
+    if any(term not in broad_terms for term in terms) or (
+        require_query_match and not terms
+    ):
+        return None
+
+    selected = []
+    displayed = []
+    seen_docs = set()
+    for source in sources:
+        if str(source.get("document_format") or "").casefold() not in {
+            "xlsx",
+            "csv",
+            "tsv",
+        }:
+            continue
+        key = str(source.get("document_id") or source.get("document_name"))
+        if key in seen_docs:
+            continue
+        text = str(source.get("source_excerpt") or "")
+        if require_query_match:
+            matches = sum(
+                bool(
+                    re.search(
+                        rf"(?<![a-z0-9]){re.escape(term)}(?![a-z0-9])", text, re.I
+                    )
+                )
+                for term in terms
+            )
+            if matches < minimum_content_matches(len(terms)):
+                continue
+        headers = list(re.finditer(r"(?m)^\s*Row\s+(\d+)\s*$", text))
+        rows = []
+        for index, header in enumerate(headers):
+            end = headers[index + 1].start() if index + 1 < len(headers) else len(text)
+            block = text[header.end() : end]
+            block = re.split(r"(?m)^\s*Sheet\s*:", block, maxsplit=1)[0]
+            fields = []
+            for line in block.splitlines():
+                match = re.fullmatch(r"\s*([^:\n]{1,80}):\s*(.{1,200}?)\s*", line)
+                if match and match.group(2).strip():
+                    fields.append(f"{match.group(1).strip()}: {match.group(2).strip()}")
+                if len(fields) == 12:
+                    break
+            if len(fields) >= 2:
+                rows.append((header.group(1), fields))
+            if len(displayed) + len(rows) >= 6:
+                break
+        if not rows:
+            continue
+        seen_docs.add(key)
+        selected.append(
+            {
+                **source,
+                "_quoted_characters": sum(
+                    len(f"Row {number}") + sum(map(len, fields))
+                    for number, fields in rows
+                ),
+            }
+        )
+        displayed.extend(
+            (number, fields, source["source_identifier"]) for number, fields in rows
+        )
+        if len(selected) >= 3 or len(displayed) >= 6:
+            break
+    if not selected:
+        return None
+
+    def escape(value: str) -> str:
+        return re.sub(r"([\\`*_{}\[\]()<>#!|])", r"\\\1", value)
+
+    content = "Here are rows from matching document passages:\n\n" + "\n\n".join(
+        f"- **Row {number}:** "
+        + "; ".join(escape(field) for field in fields)
+        + f" [{identifier}]"
+        for number, fields, identifier in displayed
+    )
+    content += (
+        "\n\nOnly fields from retrieved passages are shown; "
+        "more rows may be available in the document."
+    )
+    return content, extractive_attribution(selected)
+
+
 def calculate_source_contributions(answer_text: str, sources: list[dict]) -> dict:
     """Backward-compatible wrapper around evidence-weighted attribution."""
     return compute_evidence_attribution(answer_text, sources)
@@ -909,13 +1028,16 @@ def persist_terminal_message(
     error_message: str | None = None,
     total_contribution: float | None = None,
     attribution_status: str | None = None,
+    clear_selection: list[UUID] | None = None,
 ) -> None:
     with (
         Session(request.app.state.engine, expire_on_commit=False) as session,
         session.begin(),
     ):
         message = session.get(ChatMessage, message_id)
-        conversation = session.get(ChatConversation, conversation_id)
+        conversation = session.get(
+            ChatConversation, conversation_id, with_for_update=True
+        )
         if message is None or conversation is None:
             return
         message.content = content
@@ -954,6 +1076,20 @@ def persist_terminal_message(
                     else order,
                 )
             )
+        if status_value == "completed" and clear_selection:
+            current_selection = set(
+                session.scalars(
+                    select(ChatConversationDocument.document_id).where(
+                        ChatConversationDocument.conversation_id == conversation_id
+                    )
+                )
+            )
+            if current_selection == set(clear_selection):
+                session.execute(
+                    delete(ChatConversationDocument).where(
+                        ChatConversationDocument.conversation_id == conversation_id
+                    )
+                )
         conversation.last_message_at = datetime.now(UTC)
     record_event(
         request.app.state.engine,
@@ -1007,17 +1143,17 @@ async def start_generation(
             conversation = session.get(ChatConversation, conversation_id)
             if conversation is None:
                 raise error(404, "conversation_not_found", "Conversation not found.")
+            saved_selection = list(
+                session.scalars(
+                    select(ChatConversationDocument.document_id).where(
+                        ChatConversationDocument.conversation_id == conversation_id
+                    )
+                )
+            )
             if existing_user_id is None:
                 scope = list(dict.fromkeys(mentioned_document_ids or []))
                 if not scope:
-                    scope = list(
-                        session.scalars(
-                            select(ChatConversationDocument.document_id).where(
-                                ChatConversationDocument.conversation_id
-                                == conversation_id
-                            )
-                        )
-                    )
+                    scope = saved_selection
             else:
                 scope = list(
                     session.scalars(
@@ -1104,6 +1240,14 @@ async def start_generation(
             session.add(assistant)
             session.flush()
             assistant_id = assistant.id
+            for document in scope_documents:
+                session.add(
+                    ChatMessageDocument(
+                        message_id=assistant_id,
+                        document_id=document.id,
+                        document_name=document.name,
+                    )
+                )
             user_id = user.id
             conversation.last_message_at = datetime.now(UTC)
         generations = getattr(request.app.state, "chat_generations", None)
@@ -1161,6 +1305,7 @@ async def start_generation(
                     model=settings.ollama_model,
                     started=started,
                     sources=[],
+                    clear_selection=saved_selection,
                 )
                 yield sse(
                     "completed",
@@ -1188,6 +1333,7 @@ async def start_generation(
                     started=started,
                     sources=[],
                     attribution_status="not_applicable",
+                    clear_selection=saved_selection,
                 )
                 yield sse(
                     "completed",
@@ -1213,7 +1359,12 @@ async def start_generation(
                     "The local AI model is unavailable. Check Ollama and the "
                     "configured model."
                 )
-            lookup = retrieval_query(question, history)
+            search_question = (
+                strip_selected_mentions(question, scope_documents)
+                if scope
+                else question
+            )
+            lookup = retrieval_query(search_question, history)
             hybrid_ready = await wait_for_embedding_model(request, cancel_event)
             retrieval_mode = "hybrid" if hybrid_ready else "keyword"
             retrieval = await await_or_stop(
@@ -1286,7 +1437,7 @@ async def start_generation(
                         + "\n\n".join(context),
                     },
                     *safe_history,
-                    {"role": "user", "content": question},
+                    {"role": "user", "content": search_question},
                 ]
                 valid = {f"[S{index + 1}]" for index in range(len(sources))}
                 pending = ""
@@ -1390,7 +1541,11 @@ async def start_generation(
             if sources and attribution["attribution_status"] != "available":
                 fallback = supported_claim_answer(content, sources)
                 if fallback is None:
-                    fallback = extractive_fallback(question, sources)
+                    fallback = structured_rows_fallback(
+                        search_question, sources, require_query_match=not bool(scope)
+                    )
+                if fallback is None:
+                    fallback = extractive_fallback(search_question, sources)
                 if fallback is None:
                     content = INSUFFICIENT_EVIDENCE
                     attribution = compute_evidence_attribution("", [])
@@ -1415,6 +1570,7 @@ async def start_generation(
                 sources=used_sources,
                 total_contribution=total_contribution,
                 attribution_status=attribution_status,
+                clear_selection=saved_selection,
             )
             yield sse(
                 "completed",

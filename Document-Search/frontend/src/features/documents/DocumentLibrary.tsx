@@ -69,7 +69,8 @@ export function DocumentLibrary() {
   const [busy, setBusy] = useState(false)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [openingChat, setOpeningChat] = useState(false)
-  const [selectingAll, setSelectingAll] = useState(false)
+  const [downloading, setDownloading] = useState(false)
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
   const [exporting, setExporting] = useState<'pdf' | 'xlsx' | null>(null)
   const [loadError, setLoadError] = useState('')
   const [loadErrorPage, setLoadErrorPage] = useState(false)
@@ -199,14 +200,14 @@ export function DocumentLibrary() {
   const filtersActive = !!appliedFilters.search || appliedFilters.status.length > 0 || appliedFilters.formats.length > 0 || !!appliedFilters.fromDate || !!appliedFilters.toDate
   const dateRangeInvalid = !!filters.fromDate && !!filters.toDate && filters.fromDate > filters.toDate
 
-  async function chatWithSelected() {
-    if (!selectedIds.length || openingChat) return
+  async function openChat(documentIds: string[]) {
+    if (!documentIds.length || openingChat) return
     setOpeningChat(true)
     let createdId = ''
     try {
       const conversation = await request<{ id: string }>('/api/v1/chat/conversations', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' })
       createdId = conversation.id
-      await request(`/api/v1/chat/conversations/${conversation.id}/documents`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document_ids: selectedIds }) })
+      await request(`/api/v1/chat/conversations/${conversation.id}/documents`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ document_ids: documentIds }) })
       window.history.pushState(null, '', `/chat?conversation=${encodeURIComponent(conversation.id)}`)
       window.dispatchEvent(new PopStateEvent('popstate'))
     } catch (error) {
@@ -216,23 +217,50 @@ export function DocumentLibrary() {
     finally { setOpeningChat(false) }
   }
 
-  async function selectAllMatching() {
-    if (selectingAll || (appliedFilters.status.length > 0 && !appliedFilters.status.includes('ready'))) return
-    setSelectingAll(true)
+  async function downloadSelected() {
+    if (!selectedIds.length || downloading) return
+    setDownloading(true)
     try {
-      const matching: string[] = []
-      let offset = 0
-      let hasMore = true
-      while (hasMore) {
-        const page = await request<DocumentPage>(documentPageUrl({ ...appliedFilters, status: ['ready'] }, offset, 100))
-        matching.push(...page.items.map(document => document.id))
-        if (new Set([...selectedIds, ...matching]).size > 1000) throw new Error('Select up to 1,000 documents for a conversation.')
-        offset += page.items.length
-        hasMore = page.has_more && page.items.length > 0
+      const response = await apiFetch(`${documentsUrl}/download-bundle`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ document_ids: selectedIds }),
+      })
+      if (!response.ok) {
+        const payload = await response.json().catch(() => null)
+        throw new Error(payload?.detail?.message ?? `Download failed (HTTP ${response.status}).`)
       }
-      setSelectedIds(current => [...new Set([...current, ...matching])])
-    } catch (error) { showSnackbar({ severity: 'error', message: (error as Error).message }) }
-    finally { setSelectingAll(false) }
+      const url = URL.createObjectURL(await response.blob())
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.download = 'DocuVault_Documents.zip'
+      document.body.append(anchor)
+      anchor.click()
+      anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } catch (error) {
+      showSnackbar({ severity: 'error', message: (error as Error).message })
+    } finally { setDownloading(false) }
+  }
+
+  async function deleteSelected() {
+    const ids = [...selectedIds]
+    setBusy(true)
+    const deleted: string[] = []
+    let failed = 0
+    try {
+      for (let index = 0; index < ids.length; index += 4) {
+        const batch = ids.slice(index, index + 4)
+        const results = await Promise.allSettled(batch.map(id => request(`${documentsUrl}/${id}`, { method: 'DELETE' })))
+        results.forEach((result, position) => {
+          if (result.status === 'fulfilled') deleted.push(batch[position])
+          else failed++
+        })
+      }
+      setSelectedIds(current => current.filter(id => !deleted.includes(id)))
+      setBulkDeleteOpen(false)
+      showSnackbar({ severity: failed ? 'warning' : 'success', message: failed ? `${deleted.length} deleted; ${failed} could not be deleted. Please retry.` : `${deleted.length} document${deleted.length === 1 ? '' : 's'} deleted.` })
+      await refresh()
+    } finally { setBusy(false) }
   }
 
   async function exportDocuments(format: 'pdf' | 'xlsx') {
@@ -398,12 +426,12 @@ export function DocumentLibrary() {
           </Box>
         </Paper>
 
-        <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-          <Typography variant="body2">{selectedIds.length} selected</Typography>
-          <Button size="small" disabled={openingChat || selectingAll} onClick={() => void selectAllMatching()}>{selectingAll ? 'Selecting…' : 'Select all matching ready documents'}</Button>
-          <Button size="small" disabled={!selectedIds.length || openingChat || selectingAll} onClick={() => setSelectedIds([])}>Clear selection</Button>
-          <Button variant="contained" disabled={!selectedIds.length || openingChat || selectingAll} onClick={() => void chatWithSelected()}>{openingChat ? 'Opening chat…' : 'Chat with AI'}</Button>
-        </Stack>
+        {selectedIds.length > 0 && <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap aria-label="Selected document actions">
+          <Typography variant="body2" sx={{ mr: 1 }}>{selectedIds.length} selected</Typography>
+          <Button variant="contained" startIcon={<DocumentActionIcon name="chat" />} disabled={busy || openingChat || downloading} onClick={() => void openChat(selectedIds)}>{openingChat ? 'Opening chat…' : 'Chat with AI'}</Button>
+          <Button variant="outlined" startIcon={<DocumentActionIcon name="download" />} disabled={busy || openingChat || downloading} onClick={() => void downloadSelected()}>{downloading ? 'Preparing download…' : 'Download'}</Button>
+          <Button variant="outlined" color="error" startIcon={<DocumentActionIcon name="delete" />} disabled={busy || openingChat || downloading} onClick={() => setBulkDeleteOpen(true)}>Delete selected</Button>
+        </Stack>}
 
         {busy || (documents === null && !loadError) ? (
           <LinearProgress aria-label={busy ? 'Updating documents' : 'Loading documents'} />
@@ -433,7 +461,7 @@ export function DocumentLibrary() {
               </colgroup>
               <TableHead>
                 <TableRow>
-                  <TableCell><Checkbox size="small" inputProps={{ 'aria-label': 'Select all loaded ready documents' }} checked={documents.some(doc => doc.status === 'ready') && documents.filter(doc => doc.status === 'ready').every(doc => selectedIds.includes(doc.id))} indeterminate={documents.some(doc => doc.status === 'ready' && selectedIds.includes(doc.id)) && !documents.filter(doc => doc.status === 'ready').every(doc => selectedIds.includes(doc.id))} onChange={event => setSelectedIds(current => event.target.checked ? [...new Set([...current, ...documents.filter(doc => doc.status === 'ready').map(doc => doc.id)])] : current.filter(id => !documents.some(doc => doc.id === id)))} />Document</TableCell>
+                  <TableCell><Checkbox size="small" disabled={busy || openingChat || downloading} inputProps={{ 'aria-label': 'Select all loaded ready documents' }} checked={documents.some(doc => doc.status === 'ready') && documents.filter(doc => doc.status === 'ready').every(doc => selectedIds.includes(doc.id))} indeterminate={documents.some(doc => doc.status === 'ready' && selectedIds.includes(doc.id)) && !documents.filter(doc => doc.status === 'ready').every(doc => selectedIds.includes(doc.id))} onChange={event => setSelectedIds(current => event.target.checked ? [...new Set([...current, ...documents.filter(doc => doc.status === 'ready').map(doc => doc.id)])] : [])} />Document</TableCell>
                   <TableCell>Date Created</TableCell>
                   <TableCell>Size</TableCell>
                   <TableCell>Status</TableCell>
@@ -446,7 +474,7 @@ export function DocumentLibrary() {
                   <TableRow key={document.id} hover>
                     <TableCell component="th" scope="row">
                       <Stack direction="row" spacing={1.5} alignItems="flex-start">
-                        <Checkbox size="small" checked={selectedIds.includes(document.id)} disabled={document.status !== 'ready' || openingChat} inputProps={{ 'aria-label': `Select ${document.name}` }} onChange={event => setSelectedIds(current => event.target.checked ? [...current, document.id] : current.filter(id => id !== document.id))} />
+                        <Checkbox size="small" checked={selectedIds.includes(document.id)} disabled={document.status !== 'ready' || busy || openingChat || downloading} inputProps={{ 'aria-label': `Select ${document.name}` }} onChange={event => setSelectedIds(current => event.target.checked ? [...current, document.id] : current.filter(id => id !== document.id))} />
                         <DocumentFormatBadge format={document.format} />
                         <Box sx={{ minWidth: 0 }}><Typography variant="body2" title={document.name} sx={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{document.name}</Typography>
                           {document.relative_path && <Typography variant="body2" title={document.relative_path} color="text.secondary" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{document.relative_path}</Typography>}
@@ -486,6 +514,9 @@ export function DocumentLibrary() {
                             </span>
                           </Tooltip>
                         )}
+                        <Tooltip title={document.status === 'ready' ? 'Chat with this document' : 'Chat is available when the document is ready'}>
+                          <span><IconButton size="small" aria-label={`Chat with ${document.name}`} color="primary" disabled={document.status !== 'ready' || busy || openingChat || downloading} onClick={() => void openChat([document.id])}><DocumentActionIcon name="chat" /></IconButton></span>
+                        </Tooltip>
                         <Tooltip title="Download">
                           <IconButton aria-label="Download" color="primary"
                             href={`${documentsUrl}/${document.id}/download`} download>
@@ -561,9 +592,14 @@ export function DocumentLibrary() {
             if (!remove) return
             const id = remove.id
             setRemove(null)
-            void act(() => request(`${documentsUrl}/${id}`, { method: 'DELETE' }))
+            void act(async () => { await request(`${documentsUrl}/${id}`, { method: 'DELETE' }); setSelectedIds(current => current.filter(selected => selected !== id)) })
           }}>Delete</Button>
         </DialogActions>
+      </Dialog>
+      <Dialog open={bulkDeleteOpen} onClose={() => { if (!busy) setBulkDeleteOpen(false) }}>
+        <DialogTitle>Delete selected documents?</DialogTitle>
+        <DialogContent><Typography>The managed copies of {selectedIds.length} selected document{selectedIds.length === 1 ? '' : 's'} will be deleted. Original files outside DocuVault are not affected.</Typography></DialogContent>
+        <DialogActions><Button disabled={busy} onClick={() => setBulkDeleteOpen(false)}>Cancel</Button><Button color="error" disabled={busy} onClick={() => void deleteSelected()}>{busy ? 'Deleting…' : 'Delete documents'}</Button></DialogActions>
       </Dialog>
     </Container>
   )

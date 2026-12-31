@@ -6,6 +6,13 @@ import { MessageBlock } from '../ChatPage'
 afterEach(() => cleanup())
 const actions = { isLatest: true, streamStage: '', onPreview: vi.fn(), onRetry: vi.fn(), onRegenerate: vi.fn(), onCopy: vi.fn() }
 
+it('shows selected documents on the assistant response', () => {
+  render(<MessageBlock {...actions} message={{ id: 'scope', role: 'assistant', status: 'completed', content: 'No matching passages.', attribution_status: 'no_results', sources: [], scope_documents: [{ document_id: 'id-one', document_name: 'policy.pdf' }, { document_id: 'id-two', document_name: 'report.pdf' }] }} />)
+  expect(screen.getByText('Documents selected for this response')).toBeTruthy()
+  expect(screen.getByText('policy.pdf')).toBeTruthy()
+  expect(screen.getByText('report.pdf')).toBeTruthy()
+})
+
 it('keeps previous unverified answers behind a warning', () => {
   render(<MessageBlock {...actions} message={{ id: 'a', role: 'assistant', status: 'completed', content: 'An unsupported answer.', attribution_status: 'unavailable', sources: [] }} />)
   expect(screen.getByText(/could not be fully checked/i)).toBeTruthy()

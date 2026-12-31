@@ -3,12 +3,14 @@ from datetime import UTC, date, datetime, time, timedelta
 from html import escape
 from io import BytesIO
 from pathlib import Path
+from tempfile import SpooledTemporaryFile
 from typing import Annotated, BinaryIO
 from uuid import UUID, uuid4
+from zipfile import ZIP_DEFLATED, ZipFile
 
 from fastapi import APIRouter, Depends, Form, Query, Request, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -141,6 +143,10 @@ class DocumentPage(BaseModel):
     total: int
     offset: int
     has_more: bool
+
+
+class DocumentBundleRequest(BaseModel):
+    document_ids: list[UUID] = Field(min_length=1, max_length=1000)
 
 
 def get_session(request: Request) -> Iterator[Session]:
@@ -507,6 +513,79 @@ def export_documents_pdf(
         output,
         media_type="application/pdf",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post("/documents/download-bundle")
+def download_bundle(
+    payload: DocumentBundleRequest, session: DbSession, settings: AppSettings
+) -> StreamingResponse:
+    ids = list(dict.fromkeys(payload.document_ids))
+    found = {
+        document.id: document
+        for document in session.scalars(
+            select(Document).where(Document.id.in_(ids), Document.status != "deleting")
+        )
+    }
+    if len(found) != len(ids):
+        raise error(
+            404, "document_not_found", "A selected document is no longer available."
+        )
+    documents = [found[document_id] for document_id in ids]
+    output = SpooledTemporaryFile(max_size=8 * 1024 * 1024, mode="w+b")
+    used_names: set[str] = set()
+    try:
+        with ZipFile(output, "w", compression=ZIP_DEFLATED, allowZip64=True) as archive:
+            for document in documents:
+                path = original(settings.storage_dir, document.id, document.format)
+                if not is_regular_file(path):
+                    raise error(
+                        404, "file_not_found", "A selected original file is missing."
+                    )
+                name = (
+                    document.name.replace("/", "_")
+                    .replace("\\", "_")
+                    .replace("\x00", "_")
+                )
+                if name in ("", ".", ".."):
+                    name = str(document.id)
+                stem, suffix = Path(name).stem, Path(name).suffix
+                candidate, number = name, 2
+                while candidate.casefold() in used_names:
+                    candidate = f"{stem} ({number}){suffix}"
+                    number += 1
+                used_names.add(candidate.casefold())
+                archive.write(path, candidate)
+        output.seek(0)
+    except BaseException:
+        output.close()
+        raise
+    for document in documents:
+        record_event(
+            session.get_bind(),
+            category="document",
+            action="download",
+            description="Document downloaded",
+            status="success",
+            document_id=document.id,
+            document_name=document.name,
+            details={"format": document.format, "bundle": True},
+        )
+
+    def contents() -> Iterator[bytes]:
+        try:
+            while chunk := output.read(1024 * 1024):
+                yield chunk
+        finally:
+            output.close()
+
+    return StreamingResponse(
+        contents(),
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": 'attachment; filename="DocuVault_Documents.zip"',
+            "X-Content-Type-Options": "nosniff",
+        },
     )
 
 

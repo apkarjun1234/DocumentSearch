@@ -2,6 +2,14 @@
 
 One FastAPI application hosts the HTTP API and one ingestion worker. The React application has a document library, search and search history. Services bind to loopback for local development.
 
+For explicitly selected chat documents, filename mentions are removed from the
+retrieval and model question while the original user message is preserved. If a
+broad spreadsheet question cannot be answered by the model with matched
+evidence, chat may display up to six structured rows directly from retrieved
+passages. For an all-documents search, each passage must additionally match the
+question terms. The response identifies the source and warns that more rows may
+exist; it does not infer totals or rankings from the displayed subset.
+
 Audit Activity is an additive, single-user event log. PostgreSQL stores immutable
 application-level snapshots without document foreign keys, so names and IDs
 survive document deletion. Explicit search, document operations, processing
@@ -15,6 +23,8 @@ date-scoped summaries, and streamed CSV export with spreadsheet formula
 escaping; `/audit` presents these records. No audit deletion API is provided.
 
 The frontend exposes `/dashboard`, `/documents`, `/search`, and `/chat` using browser history navigation. The dashboard reads the PostgreSQL-aggregated repository summary API and reuses the existing upload, preview, download and navigation flows. Search and history use tabs within a responsive workspace, with the selected tab stored in the URL query string. Search results can open a side-by-side document preview. The default search mode is selected by the application, and API clients retain their existing mode options. AI Chat reuses the same retrieval service and streams local Ollama generations; it stores conversations, messages, and citation snapshots in PostgreSQL. A static hosting server must fall back to the SPA entry point for frontend routes.
+
+The document library offers a row-level scoped chat and bulk actions for selected Ready documents. Bulk deletion uses the existing per-document deletion API after confirmation. `POST /api/v1/documents/download-bundle` packages selected originals as a ZIP, validates that every original is available, handles duplicate filenames, and records a download event per document. Archive creation uses a spooled temporary file so larger bundles spill to disk. Individual actions remain available for other document statuses.
 
 ```mermaid
 flowchart LR
@@ -63,7 +73,10 @@ or unavailable selections remain visible and block scoped requests until removed
 or restored. Explicitly selected @mentions override the saved selection for one
 message; the effective message scope is persisted so regeneration uses the same
 IDs. Scoped prompts exclude earlier assistant answers, which may have used other
-documents. The filename-only policy-listing shortcut is disabled for scoped
+documents. On a completed response, the saved selection is cleared transactionally
+if it has not changed since generation began; failed or cancelled responses
+retain it. The message snapshots its scope so it remains visible and is reused
+for regeneration. The filename-only policy-listing shortcut is disabled for scoped
 requests. The library bulk selector and conversation context support up to 1,000
 documents; a message supports up to 100 mentions. The selector searches Ready
 document metadata using the existing paged document API.
